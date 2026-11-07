@@ -12,6 +12,13 @@ scipy==1.13.1
 torch==2.4.1
 torchvision==0.19.1
 timm==1.0.9
+# timm downloads its ImageNet checkpoints through huggingface_hub.  timm
+# 1.0.9 imports `repo_type_and_id_from_hf_id`, which huggingface_hub 2.x
+# removed - that import then fails and timm silently disables its entire
+# Hugging Face support, so `pretrained=True` degrades to random
+# initialisation.  huggingface_hub 0.35.3 still provides that symbol.
+huggingface_hub==0.35.3
+
 
 opencv-python==4.10.0.84
 Pillow==10.4.0

@@ -1,0 +1,132 @@
+{
+  "generated_utc": "2026-11-07T13:25:29+00:00",
+  "corrected_manifest": "reports\\dataset_inspection\\master_dataset_manifest_split_v1.1.csv",
+  "original_manifest": "reports\\dataset_inspection\\master_dataset_manifest_split.csv",
+  "original_manifest_sha256": "4b18d47d3d5c57802617cade1e2ad1665d4f456776c59248f49d41f01f8f4732",
+  "class_counts_per_split": {
+    "train": {
+      "MEL": 2873,
+      "NV": 7650,
+      "BCC": 2406,
+      "AKIEC": 230,
+      "BKL": 1519,
+      "DF": 151,
+      "VASC": 195
+    },
+    "validation": {
+      "MEL": 551,
+      "NV": 1585,
+      "BCC": 480,
+      "AKIEC": 56,
+      "BKL": 328,
+      "DF": 47,
+      "VASC": 30
+    },
+    "test": {
+      "MEL": 537,
+      "NV": 1664,
+      "BCC": 430,
+      "AKIEC": 41,
+      "BKL": 377,
+      "DF": 41,
+      "VASC": 28
+    }
+  },
+  "split_counts": {
+    "train": 15024,
+    "validation": 3077,
+    "test": 3118
+  },
+  "results": [
+    {
+      "check": "original manifest unmodified",
+      "status": "PASS",
+      "detail": "SHA-256 matches the value recorded when the corrected manifest was built (4b18d47d3d5c5780...)."
+    },
+    {
+      "check": "corrected manifest drops exactly the duplicate",
+      "status": "PASS",
+      "detail": "21220 -> 21219 rows; removed ['ISIC_0029036']; nothing added."
+    },
+    {
+      "check": "no surviving record was moved to another split",
+      "status": "PASS",
+      "detail": "all 21219 surviving records keep their original split."
+    },
+    {
+      "check": "labels and taxonomy untouched",
+      "status": "PASS",
+      "detail": "every surviving record keeps its canonical label; the removed record's label is simply absent with the record."
+    },
+    {
+      "check": "7-class order preserved",
+      "status": "PASS",
+      "detail": "['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']"
+    },
+    {
+      "check": "no patient identifier invented",
+      "status": "PASS",
+      "detail": "patient_id is empty for all 21219 rows, exactly as in the source data."
+    },
+    {
+      "check": "split counts as expected",
+      "status": "PASS",
+      "detail": "{'train': 15024, 'validation': 3077, 'test': 3118}"
+    },
+    {
+      "check": "no split group spans two splits",
+      "status": "PASS",
+      "detail": "10686 distinct split groups, none spans two splits."
+    },
+    {
+      "check": "no SHA-256 overlap",
+      "status": "PASS",
+      "detail": "21219 distinct digests; none repeats inside a split and none spans two splits."
+    },
+    {
+      "check": "every class present in every split",
+      "status": "PASS",
+      "detail": "train: MEL=2873, NV=7650, BCC=2406, AKIEC=230, BKL=1519, DF=151, VASC=195; validation: MEL=551, NV=1585, BCC=480, AKIEC=56, BKL=328, DF=47, VASC=30; test: MEL=537, NV=1664, BCC=430, AKIEC=41, BKL=377, DF=41, VASC=28"
+    },
+    {
+      "check": "splits are disjoint",
+      "status": "PASS",
+      "detail": "train, validation and test share no image."
+    },
+    {
+      "check": "train/validation/test loaders build from the corrected manifest",
+      "status": "PASS",
+      "detail": "train=15024, validation=3077, test=3118; class order ['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']."
+    },
+    {
+      "check": "the test loader does not shuffle",
+      "status": "PASS",
+      "detail": "SequentialSampler - the test order is fixed."
+    },
+    {
+      "check": "the train loader carries a shuffle generator",
+      "status": "PASS",
+      "detail": "the trainer checkpoints and restores this generator, so a resumed run reproduces the sample order."
+    },
+    {
+      "check": "pretrained EfficientNetV2-S loads",
+      "status": "PASS",
+      "detail": "tf_efficientnetv2_s.in1k with 20,177,488 parameters; pretrained=True; fingerprint=9d8b725c1cff9eba."
+    },
+    {
+      "check": "the criterion detects the confirmed duplicate",
+      "status": "PASS",
+      "detail": "location consistency 0.876 (threshold 0.80), patch NCC 0.9601."
+    },
+    {
+      "check": "the criterion rejects the hard negative controls",
+      "status": "PASS",
+      "detail": "ISIC_0059753|ISIC_0071593 distinct; ISIC_0066965|ISIC_0070154 distinct; ISIC_0060085|ISIC_0069799 distinct"
+    }
+  ],
+  "summary": {
+    "PASS": 17,
+    "FAIL": 0,
+    "WARNING": 0
+  }
+}

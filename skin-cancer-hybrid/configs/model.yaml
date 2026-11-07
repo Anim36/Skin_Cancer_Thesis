@@ -7,13 +7,21 @@
 # =============================================================================
 
 backbone:
-  # NOTE: in `timm` the original PyTorch port `efficientnetv2_s` ships WITHOUT
-  # ImageNet weights, while the TensorFlow port `tf_efficientnetv2_s` does.
   # The backbone automatically resolves a pretrained variant of the same
   # family when the configured name has no checkpoint, but naming the
   # pretrained-capable model explicitly avoids the resolution step.
+  #
+  # IMPORTANT: `pretrained: true` REQUIRES working Hugging Face access.  The
+  # ImageNet checkpoint is downloaded through `huggingface_hub`, and timm
+  # 1.0.9 is only compatible with `huggingface_hub < 1.0` (2.x removed the
+  # `repo_type_and_id_from_hf_id` symbol timm imports, which silently
+  # disables timm's whole Hugging Face support).  When the weights cannot be
+  # loaded the backbone now raises `PretrainedWeightsError` instead of
+  # degrading to random initialisation.
+  # Set this to `false` only for a deliberate from-scratch control experiment.
   name: "tf_efficientnetv2_s"      # timm model name (ImageNet pretrained)
   pretrained: true
+
   in_channels: 3
   num_classes: 0                    # 0 -> feature extractor, head removed
   drop_rate: 0.3

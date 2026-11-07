@@ -103,10 +103,12 @@ def main() -> int:
 
     # -- run the audit --------------------------------------------------------
     report_dir = Path(config.get("paths.reports_dir", "reports"))
+    dedup_config = DedupConfig.from_config(config)
     json_path, md_path = write_leakage_audit(
         frame,
         dedup_result=dedup_result,
         output_dir=report_dir,
+        max_distance=dedup_config.phash_max_distance,
     )
 
     with json_path.open("r", encoding="utf-8") as handle:

@@ -23,6 +23,7 @@ metric, the RNG states, the class list and the full configuration.
 from __future__ import annotations
 
 import json
+import random
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,8 +37,27 @@ from torch.utils.data import DataLoader
 from evaluation.classification_metrics import compute_classification_metrics
 from utils.hardware import GradScaler, autocast_context
 from utils.logging_utils import get_logger
+from utils.seeding import capture_generator_state, restore_generator_state
 
 __all__ = ["Trainer", "TrainerConfig", "HistoryTracker"]
+
+
+def _loader_generator(loader: DataLoader | None) -> Any | None:
+    """Return the shuffle generator of a DataLoader, if it has one.
+
+    ``DataLoader`` stores the generator it was given, and the ``RandomSampler``
+    it creates for a shuffled loader shares that generator.  Reading it back
+    from the loader means the trainer checkpoints exactly the generator that
+    drives the epoch's sample order, without the caller having to pass it in
+    separately.
+    """
+    if loader is None:
+        return None
+    generator = getattr(loader, "generator", None)
+    if generator is not None:
+        return generator
+    sampler = getattr(loader, "sampler", None)
+    return getattr(sampler, "generator", None)
 
 
 @dataclass
@@ -74,6 +94,11 @@ class TrainerConfig:
     seed: int = 42
     freeze_backbone_epochs: int = 0
     unfreeze_at_epoch: int | None = None
+    # A checkpoint that predates the backbone-provenance field cannot be
+    # verified against the current run.  Resuming from it is refused unless
+    # this flag is set explicitly, so that an aborted run's weights can never
+    # be blended into a new experiment by accident.
+    allow_unverified_resume: bool = False
 
 
 class HistoryTracker:
@@ -182,6 +207,11 @@ class Trainer:
         )
         self.writer = self._build_writer()
         self.global_step = 0
+
+        # The DataLoader's shuffle generator defines the sample order of every
+        # epoch.  Its state advances once per epoch, so it has to be part of
+        # the checkpoint for a resumed run to reproduce an uninterrupted one.
+        self.train_generator = _loader_generator(self.train_loader)
 
     # ------------------------------------------------------------------
     # Setup
@@ -471,7 +501,17 @@ class Trainer:
             "metadata_dim": self.metadata_dim,
             "torch_rng_state": torch.get_rng_state(),
             "numpy_rng_state": np.random.get_state(),
+            "python_rng_state": random.getstate(),
+            "cuda_rng_state_all": (
+                torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+            ),
+            # The DataLoader shuffle generator decides the sample order of each
+            # epoch.  Without this a resumed run replays the permutations from
+            # the beginning and trains on a different order than an
+            # uninterrupted run would have used.
+            "loader_generator_state": capture_generator_state(self.train_generator),
             "global_step": self.global_step,
+            "backbone_provenance": self._backbone_provenance(),
         }
         if extra:
             payload.update(dict(extra))
@@ -480,6 +520,25 @@ class Trainer:
         self.logger.info("saved checkpoint -> %s", path)
         return path
 
+    def _backbone_provenance(self) -> dict[str, Any]:
+        """Describe how the backbone was initialised.
+
+        ``config.backbone.pretrained`` only records what was *requested*; it
+        does not prove that the ImageNet weights were really loaded.  The
+        fingerprint is a digest of the actual parameter values at the moment
+        the model was built, so a checkpoint can be checked against a freshly
+        constructed backbone to prove that it started from the same weights.
+        """
+        backbone = getattr(self.model, "backbone", None)
+        if backbone is None:
+            return {}
+        return {
+            "name": getattr(backbone, "model_name", ""),
+            "pretrained": bool(getattr(backbone, "pretrained", False)),
+            "source": getattr(backbone, "pretrained_source", "") or "",
+            "weight_fingerprint": getattr(backbone, "weight_fingerprint", "") or "",
+        }
+
     def load_checkpoint(self, path: str | Path, resume: bool = True) -> dict[str, Any]:
         """Load a checkpoint.
 
@@ -487,6 +546,8 @@ class Trainer:
         restored as well, so training continues exactly where it stopped.
         """
         payload = torch.load(path, map_location="cpu", weights_only=False)
+
+        self._assert_compatible_resume(payload, path)
 
         self.model.load_state_dict(payload["model_state_dict"], strict=True)
 
@@ -507,6 +568,18 @@ class Trainer:
                     np.random.set_state(payload["numpy_rng_state"])
                 except (ValueError, TypeError):
                     pass
+            if payload.get("python_rng_state") is not None:
+                try:
+                    random.setstate(payload["python_rng_state"])
+                except (TypeError, ValueError):
+                    pass
+            cuda_state = payload.get("cuda_rng_state_all")
+            if cuda_state and torch.cuda.is_available():
+                try:
+                    torch.cuda.set_rng_state_all(cuda_state)
+                except (RuntimeError, ValueError, TypeError):
+                    pass
+            self._restore_loader_generator(payload, path)
             self.start_epoch = int(payload.get("epoch", -1)) + 1
             self.best_metric = float(payload.get("best_metric", self.best_metric))
             self.global_step = int(payload.get("global_step", 0))
@@ -518,6 +591,122 @@ class Trainer:
             )
 
         return payload
+
+    def _restore_loader_generator(
+        self, payload: Mapping[str, Any], path: str | Path
+    ) -> None:
+        """Restore the DataLoader shuffle generator state from a checkpoint.
+
+        The generator's state advances once per epoch, so a checkpoint taken
+        after epoch *n* must be restored *before* epoch *n+1* draws its
+        permutation.
+
+        A checkpoint written before this state was captured cannot reproduce
+        an uninterrupted run.  Rather than silently producing a run with a
+        different sample order, the resume is refused with an actionable
+        message unless the caller explicitly opts in.
+        """
+        if self.train_generator is None:
+            # The loader does not shuffle, so there is no order to restore.
+            return
+
+        state = payload.get("loader_generator_state")
+        if state is None:
+            if self.config.allow_unverified_resume:
+                self.logger.warning(
+                    "checkpoint %s has no DataLoader shuffle-generator state; "
+                    "the resumed run will NOT reproduce an uninterrupted run's "
+                    "sample order (allowed by allow_unverified_resume).",
+                    path,
+                )
+                return
+            raise ValueError(
+                f"Checkpoint {path} does not contain the DataLoader "
+                "shuffle-generator state ('loader_generator_state'), so a "
+                "resumed run cannot reproduce an uninterrupted run's sample "
+                "order. This checkpoint predates the fix. Either retrain from "
+                "scratch, or set allow_unverified_resume=True to accept a "
+                "run whose sample order differs from an uninterrupted one."
+            )
+
+        if not restore_generator_state(self.train_generator, state):
+            raise ValueError(
+                f"Checkpoint {path} contains a loader-generator state that "
+                "could not be restored into the training DataLoader's "
+                "generator. The resumed run would not reproduce an "
+                "uninterrupted run's sample order."
+            )
+
+    def _assert_compatible_resume(
+        self, payload: Mapping[str, Any], path: str | Path
+    ) -> None:
+        """Refuse to resume from a checkpoint of a different experiment.
+
+        Two guards protect a new experiment from silently inheriting the
+        artefacts of an aborted one:
+
+        * the class mapping must be identical, otherwise the saved logits
+          would be interpreted under a different label order;
+        * the backbone initialisation must match.  A checkpoint that started
+          from random weights must never be resumed into a pretrained run
+          (or the other way round), because the two runs are not comparable
+          and the optimiser state belongs to a different parameter history.
+        """
+        saved_classes = list(payload.get("class_names") or [])
+        if saved_classes and list(self.class_names) and \
+                saved_classes != list(self.class_names):
+            raise ValueError(
+                f"Refusing to resume from {path}: the checkpoint was trained "
+                f"with the class mapping {saved_classes} but this run uses "
+                f"{list(self.class_names)}."
+            )
+
+        saved = payload.get("backbone_provenance") or {}
+        if not saved:
+            # A checkpoint written before the provenance field existed (for
+            # example the quarantined random-initialisation run) cannot be
+            # proven to come from the same initialisation as this run.
+            # Resuming from it would blend the weights, the optimiser state
+            # and the epoch counter of two different experiments, so it is
+            # refused unless the caller explicitly opts in.
+            if not self.config.allow_unverified_resume:
+                raise ValueError(
+                    f"Refusing to resume from {path}: the checkpoint carries no "
+                    f"backbone provenance, so it cannot be verified that it "
+                    f"started from the same backbone weights as this run. "
+                    f"Resuming would blend two different experiments. Start a "
+                    f"new run instead, or set "
+                    f"training.allow_unverified_resume=True if you are certain "
+                    f"the checkpoint belongs to this experiment."
+                )
+            self.logger.warning(
+                "Resuming from %s, which carries no backbone provenance. "
+                "It cannot be verified that this checkpoint started from the "
+                "same backbone weights as this run.",
+                path,
+            )
+            return
+
+        current = self._backbone_provenance()
+        saved_fingerprint = str(saved.get("weight_fingerprint") or "")
+        current_fingerprint = str(current.get("weight_fingerprint") or "")
+
+        if saved_fingerprint and current_fingerprint and \
+                saved_fingerprint != current_fingerprint:
+            raise ValueError(
+                f"Refusing to resume from {path}: the checkpoint was "
+                f"initialised from different backbone weights "
+                f"(checkpoint fingerprint {saved_fingerprint}, this run "
+                f"{current_fingerprint}). Mixing them would blend two "
+                f"incomparable experiments."
+            )
+
+        if bool(saved.get("pretrained")) != bool(current.get("pretrained")):
+            raise ValueError(
+                f"Refusing to resume from {path}: the checkpoint was "
+                f"pretrained={bool(saved.get('pretrained'))} but this run "
+                f"uses pretrained={bool(current.get('pretrained'))}."
+            )
 
     # ------------------------------------------------------------------
     # Training loop

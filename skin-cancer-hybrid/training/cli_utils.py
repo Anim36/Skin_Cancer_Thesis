@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -150,7 +151,7 @@ def build_config_from_args(args: argparse.Namespace) -> Any:
     return config
 
 
-def make_run_directory(config: Any, name: str) -> Path:
+def make_run_directory(config: Any, name: str, unique_suffix: bool = True) -> Path:
     """Create (and return) the output directory of a run.
 
     The directory layout is::
@@ -161,9 +162,36 @@ def make_run_directory(config: Any, name: str) -> Path:
             training_history.csv
             training_summary.json
             config.yaml
+
+    Parameters
+    ----------
+    config:
+        The project configuration; ``project.output_dir`` is the root.
+    name:
+        Logical name of the run, e.g. ``"baseline"``.
+    unique_suffix:
+        When true (the default) a timestamped sibling directory is used so
+        that a new run can never overwrite the artefacts - checkpoints, logs,
+        history or TensorBoard events - of an earlier run.  A new run with
+        the same name therefore lands in ``<name>_<YYYYmmdd-HHMMSS>`` and the
+        previous directory is left untouched for comparison.
+
+        Set this to false only when a deterministic path is required, for
+        example when a caller supplies an explicit output directory.
     """
     output_root = Path(config.get("project.output_dir", "runs"))
     run_dir = output_root / name
+
+    if unique_suffix:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        run_dir = output_root / f"{name}_{stamp}"
+        # Two runs started within the same second would otherwise collide, so
+        # the name is made unique until a free directory is found.
+        counter = 1
+        while run_dir.exists():
+            run_dir = output_root / f"{name}_{stamp}-{counter}"
+            counter += 1
+
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
     config.save(run_dir / "config.yaml")

@@ -82,6 +82,27 @@ deduplication:
   # Near-duplicate clusters are merged by keeping the first member and dropping
   # the rest, so the same lesion cannot appear twice in one split.
   drop_near_duplicates: true
+  # -------------------------------------------------------------------------
+  # Near-duplicate DECISION criterion.
+  #
+  # The perceptual hash above is only a cheap blocking pre-filter.  It is NOT
+  # the decision: the final pre-training audit measured it against a human
+  # ground truth and it both missed the confirmed cross-split duplicate
+  # (ISIC_0027027 | ISIC_0029036, dHash-256 distance 33) and cannot separate
+  # dermoscopy images that share a border and a background.
+  #
+  # The decision is made by dense flat-fielded patch matching (see
+  # data/duplicate_detection.py), which the same audit validated at precision
+  # 1.0 and recall 1.0 on the 79 human-labelled control pairs.  Its threshold
+  # and the control results are recorded in
+  # reports/NEAR_DUPLICATE_CRITERION_CALIBRATION.md.
+  # -------------------------------------------------------------------------
+  use_dense_matching: true
+  # Blocking stage: L2 distance between the flattened descriptors at or
+  # below which a pair is proposed for the dense verifier.  Calibrated on the
+  # control pairs so that every known duplicate is proposed.
+  block_descriptor_max_distance: 0.05
+  block_descriptor_size: 16
 
 metadata:
   # PAD-UFES-20 clinical fields. Fitted encoders are saved with the model so

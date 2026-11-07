@@ -17,6 +17,7 @@ they are implemented here once and used everywhere.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -28,6 +29,7 @@ from torch.utils.data import DataLoader
 
 from data.augmentation import AugmentationConfig
 from data.dataset_harmonization import (
+    DatasetCompatibility,
     HarmonisationResult,
     build_compatibility_report,
     harmonise_manifests,
@@ -36,6 +38,7 @@ from data.dataset_harmonization import (
 from data.deduplication import DedupConfig, DedupResult, find_duplicates
 from data.label_mapping import UNIFIED_CLASSES, UNIFIED_PLUS_SCC_CLASSES
 from data.loaders import LOADERS, DatasetManifest
+from data.loaders.base import ManifestSchema
 from data.metadata import MetadataConfig, MetadataEncoder
 from data.preprocessing import PreprocessConfig
 from data.splitting import SplitConfig, SplitResult, make_splits, resolve_split_file
@@ -44,8 +47,12 @@ from utils.seeding import get_generator, seed_worker
 __all__ = [
     "PreparedData",
     "prepare_data",
+    "prepare_data_from_audited_manifest",
     "build_dataloaders",
     "dataset_roots_from_config",
+    "AUDITED_MANIFEST_COLUMNS",
+    "AUDITED_MANIFEST_DATASETS",
+    "AUDITED_SPLIT_NAMES",
 ]
 
 
@@ -380,6 +387,497 @@ def prepare_data(
         compatibility_report_path=compatibility_report,
     )
 
+# ---------------------------------------------------------------------------
+# Audited master manifest (pre-split, leakage-safe)
+# ---------------------------------------------------------------------------
+
+#: Columns that the audited master manifest must provide.
+AUDITED_MANIFEST_COLUMNS: list[str] = [
+    "image_path",
+    "dataset",
+    "image_id",
+    "lesion_id",
+    "patient_id",
+    "native_label",
+    "canonical_label",
+    "phash_group",
+    "split_group_id",
+    "split_eligible",
+    "label_status",
+    "sha256",
+    "split",
+]
+
+#: The only datasets the audited manifest is allowed to contain.
+AUDITED_MANIFEST_DATASETS: tuple[str, ...] = ("HAM10000", "ISIC2019")
+
+#: Split names used by the audited manifest.
+AUDITED_SPLIT_NAMES: tuple[str, ...] = ("train", "validation", "test")
+
+#: Audited split name -> internal split name used by the training code.
+_AUDITED_SPLIT_TO_INTERNAL: dict[str, str] = {
+    "train": "train",
+    "validation": "val",
+    "test": "test",
+}
+
+
+class AuditedManifestError(ValueError):
+    """Raised when the audited manifest violates its documented contract."""
+
+
+def _project_root_from_config(config: Any) -> Path:
+    """Best-effort project root for resolving manifest-relative image paths."""
+    root = getattr(config, "root", None)
+    if root is None and isinstance(config, Mapping):
+        root = config.get("project.root")
+    return Path(root) if root else Path.cwd()
+
+
+def _resolve_manifest_path(raw_path: str, root: Path) -> Path:
+    """Resolve a manifest image path against the project root."""
+    candidate = Path(str(raw_path).strip())
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    return Path(os.path.normpath(str(candidate)))
+
+
+def _require_unique(frame: pd.DataFrame, column: str, label: str) -> None:
+    """Raise when ``column`` contains duplicated values."""
+    duplicated = frame[frame[column].duplicated(keep=False)]
+    if len(duplicated):
+        examples = sorted(set(duplicated[column].tolist()))[:3]
+        raise AuditedManifestError(
+            f"{label} must be unique - {len(duplicated)} record(s) share a value "
+            f"(examples: {examples})."
+        )
+
+
+def _require_single_split(frame: pd.DataFrame, column: str, label: str) -> None:
+    """Raise when a group/hash is assigned to more than one split."""
+    spans = frame.groupby(column)["split"].nunique()
+    offenders = spans[spans > 1]
+    if len(offenders):
+        examples = offenders.index.tolist()[:3]
+        raise AuditedManifestError(
+            f"Leakage detected: {label} spans more than one split "
+            f"({len(offenders)} offender(s), examples: {examples})."
+        )
+
+
+def _validate_audited_manifest(
+    frame: pd.DataFrame,
+    expected_classes: Sequence[str],
+    root: Path,
+) -> list[str]:
+    """Validate the audited manifest and return the resolved class order.
+
+    Every check raises :class:`AuditedManifestError` with an actionable
+    message.  Nothing is repaired, dropped or re-assigned silently.
+    """
+    missing_columns = [
+        column for column in AUDITED_MANIFEST_COLUMNS if column not in frame.columns
+    ]
+    if missing_columns:
+        raise AuditedManifestError(
+            f"The audited manifest is missing required column(s): {missing_columns}."
+        )
+
+    if len(frame) == 0:
+        raise AuditedManifestError("The audited manifest is empty.")
+
+    # -- class space -------------------------------------------------------
+    expected = [str(code) for code in expected_classes]
+    if not expected or len(set(expected)) != len(expected):
+        raise AuditedManifestError(
+            f"The expected class order must be a non-empty list of unique codes, "
+            f"got {expected}."
+        )
+
+    labels = frame["canonical_label"].astype(str).str.strip()
+    blank = frame[labels == ""]
+    if len(blank):
+        raise AuditedManifestError(
+            f"{len(blank)} record(s) carry an empty canonical_label."
+        )
+
+    observed = sorted(set(labels.tolist()))
+    if observed != sorted(expected):
+        missing = sorted(set(expected) - set(observed))
+        unexpected = sorted(set(observed) - set(expected))
+        raise AuditedManifestError(
+            f"The canonical class set of the audited manifest does not match the "
+            f"expected {len(expected)}-class taxonomy "
+            f"(missing: {missing}, unexpected: {unexpected})."
+        )
+
+    # -- datasets ----------------------------------------------------------
+    datasets = sorted(set(frame["dataset"].astype(str).str.strip().tolist()))
+    unexpected_datasets = [
+        name for name in datasets if name not in AUDITED_MANIFEST_DATASETS
+    ]
+    if unexpected_datasets:
+        raise AuditedManifestError(
+            f"The audited manifest may only contain "
+            f"{list(AUDITED_MANIFEST_DATASETS)}; found {unexpected_datasets}."
+        )
+
+    # -- identifiers -------------------------------------------------------
+    for column, label in (
+        ("image_id", "image_id"),
+        ("image_path", "image_path"),
+        ("sha256", "sha256"),
+    ):
+        blank = frame[frame[column].astype(str).str.strip() == ""]
+        if len(blank):
+            raise AuditedManifestError(
+                f"{len(blank)} record(s) carry an empty {label}."
+            )
+
+    _require_unique(frame, "image_id", "image_id")
+    _require_unique(frame, "image_path", "image_path")
+
+    # -- group ids ---------------------------------------------------------
+    groups = frame["split_group_id"].astype(str).str.strip()
+    blank = frame[groups == ""]
+    if len(blank):
+        raise AuditedManifestError(
+            f"{len(blank)} record(s) carry an empty split_group_id - a record "
+            f"without a group id cannot be assigned to a split safely."
+        )
+
+    # -- splits ------------------------------------------------------------
+    splits = frame["split"].astype(str).str.strip()
+    blank = frame[splits == ""]
+    if len(blank):
+        raise AuditedManifestError(
+            f"{len(blank)} record(s) carry an empty split - refusing to assign "
+            f"them to the training split by default."
+        )
+    unknown_splits = sorted(set(splits.tolist()) - set(AUDITED_SPLIT_NAMES))
+    if unknown_splits:
+        raise AuditedManifestError(
+            f"Unknown split name(s) {unknown_splits}; expected one of "
+            f"{list(AUDITED_SPLIT_NAMES)}."
+        )
+
+    # -- leakage -----------------------------------------------------------
+    # The leakage checks come *before* the strict uniqueness checks so that a
+    # hash that straddles two splits is reported as leakage rather than as a
+    # generic duplicate.
+    _require_single_split(
+        frame.assign(split=splits), "split_group_id", "split_group_id"
+    )
+    _require_single_split(frame.assign(split=splits), "sha256", "sha256")
+
+    _require_unique(frame, "sha256", "sha256")
+
+    # -- images on disk ----------------------------------------------------
+    missing_files: list[str] = []
+    for raw in frame["image_path"].astype(str).tolist():
+        if not _resolve_manifest_path(raw, root).exists():
+            missing_files.append(raw)
+            if len(missing_files) >= 5:
+                break
+    if missing_files:
+        raise AuditedManifestError(
+            f"{len(missing_files)} image file(s) referenced by the audited manifest "
+            f"do not exist (examples: {missing_files[:5]})."
+        )
+
+    return expected
+
+
+def _dataset_root_from_paths(
+    paths: list[str],
+    dataset: str,
+    root: Path,
+) -> str:
+    """Derive the dataset root directory from the manifest image paths."""
+    lowered = str(dataset).strip().lower()
+    for raw in paths:
+        parts = Path(str(raw).replace("\\", "/")).parts
+        for index, part in enumerate(parts):
+            if part.lower() == lowered:
+                return str(_resolve_manifest_path("/".join(parts[: index + 1]), root))
+    return str(root)
+
+
+def _relative_to_dataset_root(path: str, dataset_root: Path) -> str:
+    """Return ``path`` relative to the dataset root (loader semantics)."""
+    candidate = Path(str(path))
+    try:
+        return str(candidate.relative_to(dataset_root))
+    except ValueError:
+        return str(candidate)
+
+
+def prepare_data_from_audited_manifest(
+    config: Any,
+    manifest_path: str | Path,
+    expected_classes: Sequence[str] = UNIFIED_CLASSES,
+) -> PreparedData:
+    """Prepare the training data from an already audited master manifest.
+
+    The audited manifest (``reports/dataset_inspection/master_dataset_manifest_split.csv``)
+    has already been harmonised, deduplicated and split with a leakage-safe
+    group-stratified procedure.  This function therefore **reuses that split
+    verbatim**: it never re-splits, never re-runs the duplicate detection and
+    never touches the raw dataset loaders.
+
+    What it does:
+
+    1. validates the manifest against the documented contract (columns, class
+       space, dataset names, identifier uniqueness, SHA uniqueness, split
+       names, group/hash integrity and the presence of every image file),
+    2. adapts the manifest to the column layout the existing code expects,
+    3. computes the class weights from the **training split only**,
+    4. returns the regular :class:`PreparedData` object.
+
+    The original manifest file is never modified.
+
+    Parameters
+    ----------
+    config:
+        The project configuration (used for the project root and for the
+        class-weighting settings).
+    manifest_path:
+        Path to the audited manifest CSV.
+    expected_classes:
+        The class order the model head must use.  Defaults to the 7-class
+        unified taxonomy.
+
+    Returns
+    -------
+    PreparedData
+    """
+    path = Path(manifest_path).expanduser()
+    if not path.exists():
+        raise FileNotFoundError(f"Audited manifest not found: {path}")
+
+    root = _project_root_from_config(config)
+
+    # Everything is read as text: the audited manifest contains no numeric
+    # columns and mixed types would silently change the identifiers.
+    frame = pd.read_csv(path, keep_default_na=False, dtype=str)
+
+    class_names = _validate_audited_manifest(frame, expected_classes, root)
+    class_index_of = {code: index for index, code in enumerate(class_names)}
+
+    warnings: list[str] = []
+
+    # The root directory of each dataset, derived from the manifest paths.
+    dataset_roots: dict[str, Path] = {}
+    for dataset, subset in frame.groupby("dataset"):
+        dataset_roots[str(dataset)] = Path(
+            _dataset_root_from_paths(
+                subset["image_path"].astype(str).tolist(), str(dataset), root
+            )
+        )
+
+    # -- adapt to the canonical manifest layout ----------------------------
+    adapted = pd.DataFrame()
+    adapted["sample_id"] = (
+        frame["dataset"].astype(str).str.strip()
+        + ":"
+        + frame["image_id"].astype(str).str.strip()
+    )
+    adapted["dataset"] = frame["dataset"].astype(str).str.strip()
+    # ``image_path`` becomes the resolved absolute path (as in the regular
+    # loader) so that the DataLoader finds the images regardless of the
+    # working directory; the original manifest value is kept in
+    # ``relative_path`` / ``image_path_source``.
+    adapted["image_path"] = [
+        str(_resolve_manifest_path(raw, root))
+        for raw in frame["image_path"].astype(str).tolist()
+    ]
+    adapted["relative_path"] = [
+        _relative_to_dataset_root(
+            str(_resolve_manifest_path(raw, root)),
+            dataset_roots[str(dataset)],
+        )
+        for raw, dataset in zip(
+            frame["image_path"].astype(str).tolist(),
+            frame["dataset"].astype(str).tolist(),
+        )
+    ]
+    adapted["image_path_source"] = frame["image_path"].astype(str).str.strip()
+    adapted["original_id"] = frame["image_id"].astype(str).str.strip()
+    adapted["native_label"] = frame["native_label"].astype(str).str.strip()
+    adapted["native_label_norm"] = adapted["native_label"].str.lower()
+    adapted["unified_label"] = frame["canonical_label"].astype(str).str.strip()
+    adapted["unified_label_valid"] = True
+    adapted["class_index"] = [
+        class_index_of[str(label).strip()]
+        for label in frame["canonical_label"].tolist()
+    ]
+    adapted["group_id"] = frame["split_group_id"].astype(str).str.strip()
+    adapted["group_type"] = "lesion"
+    adapted["has_metadata"] = False
+    adapted["metadata"] = "{}"
+    adapted["source"] = (
+        frame["dataset"].astype(str).str.strip()
+        + ":"
+        + frame["image_path"].astype(str).str.strip()
+    )
+    adapted["split"] = [
+        _AUDITED_SPLIT_TO_INTERNAL[str(value).strip()]
+        for value in frame["split"].tolist()
+    ]
+
+    # -- preserve the audited provenance columns ---------------------------
+    adapted["split_group_id"] = frame["split_group_id"].astype(str).str.strip()
+    adapted["lesion_id"] = frame["lesion_id"].astype(str).str.strip()
+    adapted["patient_id"] = frame["patient_id"].astype(str).str.strip()
+    adapted["canonical_label"] = frame["canonical_label"].astype(str).str.strip()
+    adapted["phash_group"] = frame["phash_group"].astype(str).str.strip()
+    adapted["split_eligible"] = frame["split_eligible"].astype(str).str.strip()
+    adapted["label_status"] = frame["label_status"].astype(str).str.strip()
+    adapted["sha256"] = frame["sha256"].astype(str).str.strip()
+    adapted["split_audited"] = frame["split"].astype(str).str.strip()
+
+    manifest_frame = ManifestSchema.normalise(adapted)
+
+    # -- split frames ------------------------------------------------------
+    train_frame = manifest_frame[manifest_frame["split"] == "train"].reset_index(drop=True)
+    val_frame = manifest_frame[manifest_frame["split"] == "val"].reset_index(drop=True)
+    test_frame = manifest_frame[manifest_frame["split"] == "test"].reset_index(drop=True)
+
+    if len(train_frame) == 0:
+        raise AuditedManifestError(
+            "The audited manifest contains no training record."
+        )
+    if len(val_frame) == 0:
+        raise AuditedManifestError(
+            "The audited manifest contains no validation record."
+        )
+
+    # -- provenance warnings ----------------------------------------------
+    ineligible = manifest_frame[
+        ~manifest_frame["split_eligible"].str.lower().isin({"true", "1"})
+    ]
+    if len(ineligible):
+        raise AuditedManifestError(
+            f"{len(ineligible)} record(s) are marked split_eligible=False - they "
+            f"were never audited for the split and must not enter training."
+        )
+
+    unexpected_status = sorted(
+        set(manifest_frame["label_status"].tolist()) - {"VALIDATED_7_CLASS"}
+    )
+    if unexpected_status:
+        warnings.append(
+            f"The audited manifest contains label status value(s) {unexpected_status} "
+            f"other than 'VALIDATED_7_CLASS'."
+        )
+
+    # -- class weights (train split only) ---------------------------------
+    weighting = config.get("training.class_weighting", {}) or {}
+    strategy = str(weighting.get("strategy", "effective_number"))
+    beta = float(weighting.get("beta", 0.999))
+    cap = float(weighting.get("cap", 10.0))
+    normalize = bool(weighting.get("normalize_weights", True))
+
+    train_labels = [int(value) for value in train_frame["class_index"].tolist()]
+    class_weights = None
+    if train_labels:
+        from models.losses import compute_class_weights
+
+        class_weights = compute_class_weights(
+            train_labels,
+            num_classes=len(class_names),
+            strategy=strategy,
+            beta=beta,
+            cap=cap,
+            normalize=normalize,
+        )
+
+    # -- harmonisation result (the audit already did this work) -----------
+    compatibilities: list[DatasetCompatibility] = []
+    for dataset, subset in manifest_frame.groupby("dataset"):
+        class_counts: dict[str, int] = {}
+        for label, number in subset["unified_label"].value_counts().items():
+            class_counts[str(label)] = int(number)
+        compatibilities.append(
+            DatasetCompatibility(
+                dataset=str(dataset),
+                available=True,
+                num_samples=len(subset),
+                native_classes=sorted(set(subset["native_label"].tolist())),
+                mapped_classes=sorted(set(subset["unified_label"].tolist())),
+                excluded_classes=[],
+                unmapped_classes=[],
+                class_counts=dict(
+                    sorted(class_counts.items(), key=lambda kv: -kv[1])
+                ),
+                excluded_counts={},
+                has_metadata=False,
+                metadata_fields=[],
+                notes=[
+                    "Loaded from the audited master manifest - the native to "
+                    "unified mapping was applied during the audit and is not "
+                    "recomputed here."
+                ],
+                root=str(dataset_roots.get(str(dataset), root)),
+            )
+        )
+
+    harmonisation = HarmonisationResult(
+        frame=manifest_frame,
+        compatibilities=compatibilities,
+        label_mappings={},
+        class_list=list(class_names),
+        warnings=[
+            "The harmonisation was performed by the audit; the manifest's "
+            "canonical_label column is used verbatim as the unified label."
+        ],
+    )
+
+    split_result = SplitResult(
+        frame=manifest_frame,
+        assignments={
+            str(sample_id): str(split)
+            for sample_id, split in zip(
+                manifest_frame["sample_id"], manifest_frame["split"]
+            )
+        },
+        group_assignments={
+            str(group_id): str(split)
+            for group_id, split in zip(
+                manifest_frame["group_id"], manifest_frame["split"]
+            )
+        },
+        warnings=[],
+    )
+
+    warnings.append(
+        f"Audited manifest loaded from {path} - {len(manifest_frame)} records. "
+        f"The existing split is reused verbatim; no new split was generated."
+    )
+    warnings.append(
+        "Duplicate detection was not re-run: the manifest has already been "
+        "audited and cleaned for exact and near duplicates."
+    )
+    warnings.append(
+        "The metadata branch is disabled: the audited manifest carries no "
+        "clinical metadata for these datasets."
+    )
+
+    return PreparedData(
+        manifest=manifest_frame,
+        split_result=split_result,
+        harmonisation=harmonisation,
+        dedup=None,
+        class_names=list(class_names),
+        metadata_encoder=None,
+        class_weights=class_weights,
+        train_frame=train_frame,
+        val_frame=val_frame,
+        test_frame=test_frame,
+        warnings=warnings,
+        split_path=path,
+        compatibility_report_path=None,
+    )
 
 def _extract_metadata_records(frame: pd.DataFrame) -> list[dict[str, Any]]:
     """Parse the JSON metadata column into a list of dictionaries."""

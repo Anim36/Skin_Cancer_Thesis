@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import sys
+import argparse
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from data.pipeline import build_dataloaders, prepare_data
+from data.pipeline import prepare_data_from_audited_manifest
 from evaluation.classification_metrics import (
     compute_classification_metrics,
     compute_melanoma_metrics,
@@ -126,9 +128,8 @@ def predict(
     }
 
 
-def main() -> int:
-    import argparse
-
+def build_parser() -> "argparse.ArgumentParser":
+    """Build the argument parser of the evaluation script."""
     parser = argparse.ArgumentParser(description="Evaluate a trained checkpoint.")
     parser.add_argument("--checkpoint", required=True, help="Path to the checkpoint.")
     parser.add_argument("--config", default=None, help="Configuration file.")
@@ -141,8 +142,24 @@ def main() -> int:
                         choices=["ham10000", "isic2018", "isic2019", "pad_ufes20"])
     parser.add_argument("--include-scc", action="store_true")
     parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument(
+        "--audited-manifest",
+        type=str,
+        default=None,
+        help="Path to the audited master manifest that carries the "
+        "leakage-safe train/validation/test split (e.g. "
+        "reports/dataset_inspection/master_dataset_manifest_split.csv). "
+        "When given, the audited split is used verbatim - the test split "
+        "evaluated here is then exactly the one the model was trained "
+        "against, which is what the thesis protocol requires.",
+    )
     parser.add_argument("--no-plots", action="store_true",
                         help="Skip the figure generation.")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
     args = parser.parse_args()
 
     from utils.config import load_config
@@ -167,12 +184,31 @@ def main() -> int:
     logger = setup_logging("skin-cancer-hybrid", output_dir, filename="evaluate.log")
 
     # -- data ---------------------------------------------------------------
-    prepared = prepare_data(
-        config,
-        datasets=args.datasets,
-        raw_dir=args.data_dir,
-        include_scc=args.include_scc,
-    )
+    # The audited manifest carries the leakage-safe split the model was
+    # trained on.  Re-deriving a split here would evaluate the model on a
+    # different population - and, because ISIC 2018 shares its image pool
+    # with HAM10000, on images the model has already seen during training.
+    if args.audited_manifest:
+        prepared = prepare_data_from_audited_manifest(
+            config,
+            args.audited_manifest,
+        )
+        logger.info(
+            "audited manifest: %s", Path(args.audited_manifest).resolve()
+        )
+    else:
+        prepared = prepare_data(
+            config,
+            datasets=args.datasets,
+            raw_dir=args.data_dir,
+            include_scc=args.include_scc,
+        )
+        logger.warning(
+            "No --audited-manifest was given: the split was re-derived from "
+            "the raw datasets instead of reusing the audited partition. The "
+            "evaluated samples may not be the ones the model was trained "
+            "against."
+        )
     logger.info(
         "data ready | train=%d val=%d test=%d | classes=%s",
         len(prepared.train_frame),

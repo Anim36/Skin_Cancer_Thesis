@@ -8,3 +8,21 @@ venv/
 node_modules/
 .ipynb_checkpoints/
 .DS_Store
+
+# ---------------------------------------------------------------------------
+# Scratch and probe artefacts
+# ---------------------------------------------------------------------------
+# The audit left throwaway probe scripts, logs and result files at the
+# repository root.  They are working notes, not deliverables: they stay on
+# disk and are never committed.
+#
+# Every pattern is anchored with a leading `/`, so it applies to the
+# repository root only.  An unanchored `_*.py` also matches
+# `skin-cancer-hybrid/scripts/audit/_audit_*.py` and would hide any future
+# `tests/_helper.py`, i.e. legitimate project files.
+/_*.py
+/_*.log
+/_*.out
+/_*.txt
+/_*.bat
+/_*.json

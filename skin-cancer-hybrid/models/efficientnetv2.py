@@ -32,7 +32,18 @@ from typing import Any
 import torch
 import torch.nn as nn
 
-__all__ = ["EfficientNetV2Backbone", "BackboneConfig"]
+__all__ = ["EfficientNetV2Backbone", "BackboneConfig", "PretrainedWeightsError"]
+
+
+class PretrainedWeightsError(RuntimeError):
+    """Raised when the ImageNet weights could not be loaded.
+
+    A model that is supposed to be *pretrained* but silently falls back to
+    random initialisation is scientifically worthless: it looks like a
+    transfer-learning baseline but is not one.  This error is raised instead
+    of degrading silently, so a broken environment can never masquerade as a
+    successful run.
+    """
 
 
 @dataclass
@@ -105,38 +116,71 @@ class EfficientNetV2Backbone(nn.Module):
 
         model_name = self._resolve_model_name(timm)
         try:
-            self.model = timm.create_model(model_name, **kwargs)
-        except TypeError:
-            # Older timm versions do not accept drop_path_rate / global_pool
-            # in create_model; retry with a reduced set of arguments.
-            self.model = timm.create_model(
-                model_name,
-                pretrained=self.config.pretrained,
-                num_classes=0,
-                in_chans=self.config.in_channels,
-            )
+            try:
+                self.model = timm.create_model(model_name, **kwargs)
+            except TypeError:
+                # Older timm versions do not accept drop_path_rate /
+                # global_pool in create_model; retry with a reduced set of
+                # arguments.
+                self.model = timm.create_model(
+                    model_name,
+                    pretrained=self.config.pretrained,
+                    num_classes=0,
+                    in_chans=self.config.in_channels,
+                )
         except RuntimeError as exc:
-            # The requested weights could not be downloaded (offline machine
-            # or a name without a pretrained checkpoint).  Fall back to random
-            # initialisation with a clear warning rather than crashing.
+            # The requested weights could not be downloaded (offline machine,
+            # a name without a pretrained checkpoint, or an incompatible
+            # huggingface_hub / timm combination).
+            #
+            # Falling back to random initialisation here would silently turn a
+            # transfer-learning baseline into a from-scratch model - the run
+            # would look successful while producing meaningless numbers.  So
+            # the failure is raised instead, with the concrete cause and the
+            # fix attached.
             if not self.config.pretrained:
                 raise
-            import warnings
 
-            warnings.warn(
-                f"Could not load pretrained weights for {model_name!r} ({exc}). "
-                "Falling back to random initialisation. Transfer learning will "
-                "not work until the weights are available.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            self.model = timm.create_model(
-                model_name, pretrained=False, num_classes=0,
-                in_chans=self.config.in_channels,
-            )
+            raise PretrainedWeightsError(
+                f"Could not load the pretrained ImageNet weights for "
+                f"{model_name!r}.\n"
+                f"Original error: {exc}\n\n"
+                f"Common causes and fixes:\n"
+                f"  * huggingface_hub is too new for timm {timm.__version__}. "
+                f"timm disables its Hugging Face support when the import of "
+                f"the hub client fails, and the resulting message "
+                f"('Hugging Face hub model specified but package not "
+                f"installed') is misleading. Fix with:\n"
+                f"      pip install \"huggingface_hub<1.0\"\n"
+                f"  * No network access: pre-download the checkpoint once on a "
+                f"connected machine and copy the Hugging Face cache "
+                f"(~/.cache/huggingface/hub) onto this machine.\n"
+                f"  * The model name has no ImageNet checkpoint. Use "
+                f"'tf_efficientnetv2_s' (the TensorFlow port), which ships "
+                f"ImageNet weights in timm.\n"
+                f"  * To train from scratch on purpose, set "
+                f"'backbone.pretrained=false' in the configuration "
+                f"(--set backbone.pretrained=False)."
+            ) from exc
 
         self.model_name = model_name
+
         self.feature_dim = int(self.model.num_features)
+
+        # Provenance of the loaded weights.  ``pretrained_cfg`` looks the same
+        # for a pretrained and a randomly initialised model, so it cannot
+        # prove that anything was loaded.  Instead the fingerprint of the
+        # actual parameter values is recorded: for a pretrained backbone it
+        # differs from a freshly seeded random initialisation, and it is
+        # stable across runs because the checkpoint is fixed.
+
+        self.pretrained = bool(self.config.pretrained)
+        self.pretrained_source = (
+            str(getattr(self.model, "pretrained_cfg", {}).get("hf_hub_id", ""))
+            or str(getattr(self.model, "pretrained_cfg", {}).get("url", ""))
+            or ""
+        )
+        self.weight_fingerprint = self._weight_fingerprint()
 
         if self.config.freeze_backbone:
             self.set_backbone_mode("frozen")
@@ -144,7 +188,25 @@ class EfficientNetV2Backbone(nn.Module):
             self.set_backbone_mode("partial")
 
     # ------------------------------------------------------------------
+    def _weight_fingerprint(self) -> str:
+        """Return a short, stable digest of the backbone's parameter values.
+
+        The digest proves that the ImageNet weights really are in the model:
+        a random initialisation and a loaded checkpoint never produce the
+        same digest, while the same checkpoint always produces the same one.
+        """
+        import hashlib
+
+        digest = hashlib.sha256()
+        with torch.no_grad():
+            for name, parameter in sorted(self.model.state_dict().items()):
+                digest.update(name.encode("utf-8"))
+                digest.update(parameter.detach().cpu().numpy().tobytes())
+        return digest.hexdigest()[:16]
+
+    # ------------------------------------------------------------------
     def _resolve_model_name(self, timm: Any) -> str:
+
         """Pick a model name that actually has pretrained weights.
 
         ``efficientnetv2_s`` (the original PyTorch port) ships **without**

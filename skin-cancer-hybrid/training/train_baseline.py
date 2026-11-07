@@ -35,6 +35,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from data.pipeline import build_dataloaders, prepare_data
+from data.pipeline import prepare_data_from_audited_manifest
 from models.classifier import build_classifier_head
 from models.efficientnetv2 import BackboneConfig, EfficientNetV2Backbone
 from models.losses import build_loss
@@ -91,21 +92,48 @@ class BaselineModel(torch.nn.Module):
 
 def main() -> int:
     print_banner("EfficientNetV2 baseline training (ablation A)")
-    args = parse_args("Train the EfficientNetV2 baseline classifier.")
+    args = parse_args(
+        "Train the EfficientNetV2 baseline classifier.",
+        extra_arguments=[
+            (
+                ["--audited-manifest"],
+                {
+                    "type": str,
+                    "default": None,
+                    "help": "Path to the audited master manifest that already "
+                    "contains the leakage-safe train/validation/test split "
+                    "(e.g. reports/dataset_inspection/"
+                    "master_dataset_manifest_split.csv). When given, the "
+                    "audited split is used verbatim - the raw dataset loaders "
+                    "are not called and no new split is generated.",
+                },
+            )
+        ],
+    )
     config = build_config_from_args(args)
 
     run_dir = make_run_directory(config, "baseline")
     logger = setup_logging("skin-cancer-hybrid", run_dir, filename="train_baseline.log")
+    logger.info("run directory | %s", run_dir)
 
     seed = int(config.get("project.seed", 42))
     seed_everything(seed, deterministic=bool(config.get("project.deterministic", True)))
 
-    prepared = prepare_data(
-        config,
-        datasets=args.datasets,
-        raw_dir=args.data_dir,
-        include_scc=args.include_scc,
-    )
+    if args.audited_manifest:
+        # The audited manifest already carries a leakage-safe split.  It is
+        # used verbatim: no harmonisation, no deduplication, no re-splitting
+        # and no raw dataset loader is involved.
+        prepared = prepare_data_from_audited_manifest(
+            config,
+            args.audited_manifest,
+        )
+    else:
+        prepared = prepare_data(
+            config,
+            datasets=args.datasets,
+            raw_dir=args.data_dir,
+            include_scc=args.include_scc,
+        )
     for message in prepared.warnings:
         logger.warning("%s", message)
     logger.info(
@@ -114,6 +142,50 @@ def main() -> int:
         len(prepared.val_frame),
         prepared.class_names,
     )
+
+    if args.audited_manifest:
+        logger.info("audited manifest: %s", Path(args.audited_manifest).resolve())
+    logger.info(
+        "split sizes | train=%d validation=%d test=%d | total=%d",
+        len(prepared.train_frame),
+        len(prepared.val_frame),
+        len(prepared.test_frame),
+        len(prepared.manifest),
+    )
+    logger.info("class names (head order): %s", prepared.class_names)
+
+    for split_name, frame in (
+        ("train", prepared.train_frame),
+        ("validation", prepared.val_frame),
+        ("test", prepared.test_frame),
+    ):
+        class_counts = (
+            frame["unified_label"].value_counts().to_dict()
+            if "unified_label" in frame.columns
+            else {}
+        )
+        dataset_counts = (
+            frame["dataset"].value_counts().to_dict()
+            if "dataset" in frame.columns
+            else {}
+        )
+        logger.info(
+            "%s | n=%d | classes=%s | datasets=%s",
+            split_name,
+            len(frame),
+            class_counts,
+            dataset_counts,
+        )
+
+    if prepared.class_weights is not None:
+        weights = prepared.class_weights.detach().cpu().tolist()
+        logger.info(
+            "class weights (train split only): %s",
+            {
+                name: round(float(weight), 6)
+                for name, weight in zip(prepared.class_names, weights)
+            },
+        )
 
     if len(prepared.train_frame) == 0:
         logger.error("The training split is empty.")
@@ -126,6 +198,20 @@ def main() -> int:
         "baseline model ready | params=%s",
         f"{sum(p.numel() for p in model.parameters()):,}",
     )
+    # Record the provenance of the backbone weights so the log states plainly
+    # whether this run used the ImageNet initialisation or random weights.
+    logger.info(
+        "backbone | name=%s | pretrained=%s | source=%s | fingerprint=%s",
+        model.backbone.model_name,
+        model.backbone.pretrained,
+        model.backbone.pretrained_source or "none",
+        model.backbone.weight_fingerprint,
+    )
+    if not model.backbone.pretrained:
+        logger.warning(
+            "The backbone is NOT pretrained (backbone.pretrained=false). This "
+            "is a from-scratch control run, not a transfer-learning baseline."
+        )
 
     training = config.get("training", {}) or {}
     focal = training.get("focal", {}) or {}

@@ -35,7 +35,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from data.pipeline import prepare_data
-from data.deduplication import write_leakage_audit
+from data.deduplication import DedupConfig, write_leakage_audit
 from data.splitting import load_split_manifest
 
 
@@ -115,10 +115,12 @@ def main() -> int:
 
     # -- leakage audit ------------------------------------------------------
     report_dir = Path(config.get("paths.reports_dir", "reports"))
+    dedup_config = DedupConfig.from_config(config)
     json_path, md_path = write_leakage_audit(
         manifest,
         dedup_result=prepared.dedup,
         output_dir=report_dir,
+        max_distance=dedup_config.phash_max_distance,
     )
     print(f"\n  leakage audit -> {md_path}")
     print(f"  leakage audit -> {json_path}")

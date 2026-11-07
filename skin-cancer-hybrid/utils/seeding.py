@@ -63,6 +63,17 @@ def seed_worker(worker_id: int) -> None:
     np.random.seed(worker_seed)
     random.seed(worker_seed)
 
+    # Each worker inherits the parent's OpenCV thread pool.  With several
+    # workers on a machine with many cores this oversubscribes the CPU and
+    # stalls the loader, so the pool is limited to one thread per worker -
+    # decoding a single image does not benefit from more.
+    try:
+        import cv2
+
+        cv2.setNumThreads(1)
+    except Exception:  # pragma: no cover - OpenCV is optional at this point
+        pass
+
 
 #: Alias kept for readability at call sites.
 worker_init_fn = seed_worker
@@ -75,3 +86,57 @@ def get_generator(seed: int) -> Any:
     generator = torch.Generator()
     generator.manual_seed(int(seed))
     return generator
+
+
+def capture_generator_state(generator: Any) -> dict[str, Any] | None:
+    """Capture the state of a ``torch.Generator`` so it can be restored.
+
+    A DataLoader's shuffle order is drawn from its ``generator``.  That
+    generator's state therefore advances once per epoch, and it is part of the
+    training trajectory.  Restoring the torch, NumPy and Python RNG states is
+    not enough to reproduce a run: the loader would replay its permutations
+    from the beginning and train on a different sample order.
+
+    Parameters
+    ----------
+    generator:
+        The ``torch.Generator`` used by the DataLoader, or ``None``.
+
+    Returns
+    -------
+    dict or None
+        A serialisable state dictionary, or ``None`` when there is no
+        generator to capture.
+    """
+    if generator is None:
+        return None
+    try:
+        state = generator.get_state()
+    except AttributeError:
+        # Not a torch.Generator - nothing portable to capture.
+        return None
+    return {"cpu_rng_state": state}
+
+
+def restore_generator_state(
+    generator: Any, state: Mapping[str, Any] | None
+) -> bool:
+    """Restore a state captured by :func:`capture_generator_state`.
+
+    Returns
+    -------
+    bool
+        ``True`` when the state was restored, ``False`` when there was no
+        state to restore.  The caller uses the return value to decide
+        whether a checkpoint is complete enough to reproduce a run.
+    """
+    if generator is None or not state:
+        return False
+    cpu_state = state.get("cpu_rng_state")
+    if cpu_state is None:
+        return False
+    try:
+        generator.set_state(cpu_state)
+    except (RuntimeError, TypeError, ValueError):
+        return False
+    return True

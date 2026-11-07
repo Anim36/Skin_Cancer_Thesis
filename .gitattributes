@@ -1,0 +1,20 @@
+# ---------------------------------------------------------------------------
+# Byte-exact tracking for the audited dataset manifests
+# ---------------------------------------------------------------------------
+# The two audited manifests are the experiment's split definition, and their
+# SHA-256 digests are recorded in the audit record and the final report:
+#
+#   master_dataset_manifest_split.csv        4b18d47d3d5c57802617cade1e2ad1665d4f456776c59248f49d41f01f8f4732
+#   master_dataset_manifest_split_v1.1.csv   7d49ab5f75e8ce0481f6e7f9a74e832ddb814999562313e9db7b923ee23c91a2
+#
+# `core.autocrlf=true` (the Windows default) rewrites LF to CRLF on checkout.
+# Measured on a fresh clone, that changes the v1.1 manifest from 5,079,349 to
+# 5,100,569 bytes and breaks the recorded digest.  `-text` disables the
+# conversion for these two files so the clone reproduces them byte for byte and
+# the digests stay verifiable.
+#
+# The manifests are tracked despite `reports/**/*.csv` in .gitignore because the
+# split IS the experiment: it defines exactly which images are train,
+# validation and test, and it must not be silently regenerated.
+skin-cancer-hybrid/reports/dataset_inspection/master_dataset_manifest_split.csv -text
+skin-cancer-hybrid/reports/dataset_inspection/master_dataset_manifest_split_v1.1.csv -text

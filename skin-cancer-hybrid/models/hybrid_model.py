@@ -523,6 +523,59 @@ def model_config_to_dict(model_config: HybridModelConfig) -> dict[str, Any]:
     return data
 
 
+def _build_baseline_model_from_settings(
+    settings: Mapping[str, Any],
+    num_classes: int,
+) -> nn.Module:
+    """Rebuild the baseline model (backbone + classification head).
+
+    ``training/train_baseline.py`` stores its architecture under its own
+    ``kind="baseline"`` description.  Rebuilding it here keeps every
+    checkpoint loadable by the evaluation and inference entry points.
+    """
+    from models.classifier import build_classifier_head
+    from models.efficientnetv2 import BackboneConfig, EfficientNetV2Backbone
+
+    backbone_config = BackboneConfig(
+        name=str(settings.get("backbone_name", "efficientnetv2_s")),
+        # The trained weights replace the ImageNet initialisation, so no
+        # pretrained download is needed at inference time.
+        pretrained=False,
+        num_classes=0,
+        drop_rate=float(settings.get("drop_rate", 0.3)),
+        drop_path_rate=float(settings.get("drop_path_rate", 0.1)),
+        global_pool=str(settings.get("global_pool", "avg")),
+        freeze_backbone=bool(settings.get("freeze_backbone", False)),
+        unfreeze_last_n_blocks=int(settings.get("unfreeze_last_n_blocks", 2)),
+    )
+    backbone = EfficientNetV2Backbone(backbone_config)
+
+    head = build_classifier_head(
+        in_dim=backbone.feature_dim,
+        num_classes=num_classes,
+        config={
+            "head_dims": list(settings.get("head_dims", [256, 128])),
+            "dropout": float(settings.get("head_dropout", 0.3)),
+            "batch_norm": bool(settings.get("head_batch_norm", True)),
+            "activation": str(settings.get("head_activation", "gelu")),
+        },
+    )
+
+    class BaselineModel(nn.Module):
+        """The architecture used by ``training/train_baseline.py``."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.backbone = backbone
+            self.head = head
+            self.metadata_dim = 0
+
+        def forward(self, images, metadata=None, has_metadata=None):
+            return self.head(self.backbone.forward_features(images))
+
+    return BaselineModel()
+
+
 def build_model_from_checkpoint_payload(
     payload: Mapping[str, Any],
     config: Any | None = None,
@@ -546,7 +599,18 @@ def build_model_from_checkpoint_payload(
 
     stored = payload.get("model_config")
     if isinstance(stored, Mapping):
-        model_config = HybridModelConfig(**dict(stored))
+        settings = dict(stored)
+        kind = str(settings.pop("kind", "hybrid"))
+        if kind == "baseline":
+            # The baseline trainer stores its own architecture description,
+            # which is not a HybridModelConfig.  It is rebuilt here so that a
+            # baseline checkpoint can be evaluated and deployed like any
+            # other checkpoint.
+            model = _build_baseline_model_from_settings(settings, num_classes)
+            model.load_state_dict(payload["model_state_dict"], strict=True)
+            model.eval()
+            return model, class_names, num_classes, metadata_dim
+        model_config = HybridModelConfig(**settings)
         # The class count comes from the checkpoint, not from the config.
         model_config.num_classes = num_classes
         model_config.metadata_dim = metadata_dim

@@ -56,6 +56,61 @@ reports/**/*.csv
 !reports/.gitkeep
 **/gradcam_outputs/**
 
+# The two audited manifests are tracked despite `reports/**/*.csv` above: the
+# split IS the experiment - it defines exactly which images are train,
+# validation and test - and it must not be silently regenerated.  Their
+# SHA-256 digests are recorded in the audit record and the final report, and
+# .gitattributes pins their line endings so a clone reproduces them byte for
+# byte.
+!reports/dataset_inspection/master_dataset_manifest_split.csv
+!reports/dataset_inspection/master_dataset_manifest_split_v1.1.csv
+
+# ---------------------------------------------------------------------------
+# Audit evidence
+# ---------------------------------------------------------------------------
+# The human visual ground truth IS tracked: it is the one artefact in the audit
+# that no script can regenerate, because it is the result of a person judging
+# side-by-side renderings.  Only the working area is excluded.
+!reports/audit_evidence/human_visual_ground_truth.json
+reports/audit_evidence/work/
+
+# ---------------------------------------------------------------------------
+# Scratch and probe artefacts
+# ---------------------------------------------------------------------------
+# The audit was driven by a large number of throwaway probe scripts, logs and
+# result files.  They are working notes, not deliverables: they stay on disk
+# and are never committed, so that `git add -A` cannot sweep them into a
+# commit.
+#
+# The patterns are anchored to the two directories where those artefacts were
+# actually written.  A bare `**/_*.py` would hide a legitimate module in any
+# future directory - `scripts/`, `tests/`, `data/` - and `**/_*.json` would
+# hide a legitimate result file, so each wildcard is pinned to one known
+# scratch directory by a leading `/`.
+#
+#   /_*.py       probe scripts left at the project root
+#   /reports/_*  probe scripts, results and summaries left in the reports tree
+/_*.py
+/_*.log
+/_*.out
+/_*.txt
+/_*.bat
+/_*.json
+
+/reports/_*.py
+/reports/_*.log
+/reports/_*.out
+/reports/_*.txt
+/reports/_*.bat
+/reports/_*.json
+
+# A package marker is never a scratch artefact, whatever else is ignored.
+!**/__init__.py
+
+# The relocated audit scripts ARE deliverables - they are the reproduction
+# scripts for the pre-training audit, so they are tracked explicitly.
+!scripts/audit/_audit_*.py
+
 # ---------------------------------------------------------------------------
 # Tooling
 # ---------------------------------------------------------------------------
@@ -71,7 +126,9 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
+# ---------------------------------------------------------------------------
 # Local overrides
+# ---------------------------------------------------------------------------
 configs/local.yaml
 *.local.yaml
 .env

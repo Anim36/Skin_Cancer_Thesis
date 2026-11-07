@@ -66,6 +66,13 @@ training:
     # Class weights are ALWAYS computed from the training split only.
     normalize_weights: true
 
+  # Resume safety.  A checkpoint that predates the backbone-provenance field
+  # cannot be verified against the current run, so resuming from it is
+  # refused: the weights, the optimiser state and the epoch counter of an
+  # aborted run must never be blended into a new experiment.  Set this to
+  # true only when you are certain the checkpoint belongs to this experiment.
+  allow_unverified_resume: false
+
 unet_training:
   epochs: 30
   batch_size: 8

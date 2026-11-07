@@ -84,6 +84,9 @@ def build_trainer_config(config, run_dir: Path, args) -> TrainerConfig:
         seed=int(config.get("project.seed", 42)),
         freeze_backbone_epochs=int(training.get("freeze_backbone_epochs", 0)),
         unfreeze_at_epoch=training.get("unfreeze_at_epoch", None),
+        allow_unverified_resume=bool(
+            training.get("allow_unverified_resume", False)
+        ),
     )
 
 
