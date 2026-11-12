@@ -4,6 +4,21 @@ The backbone comes from ``timm`` (``efficientnetv2_s`` by default) and is used
 as a pure feature extractor: the ImageNet classification head is removed and
 the pooled feature vector is returned.
 
+EfficientNetV2-L is the mandated backbone
+=========================================
+The Pre-Defence architecture uses **EfficientNetV2-L**
+(``efficientnetv2_l``, ``num_features = 1280``).  It is mandatory: the model
+must not silently degrade to a different EfficientNetV2 variant.
+
+Earlier versions of this module resolved an unusable name to *any* other
+member of the same family that happened to ship ImageNet weights.  That
+resolution is deliberately **removed** here: with ``efficientnetv2_l``
+configured, a missing ``-L`` checkpoint must raise ``PretrainedWeightsError``
+rather than quietly train an ``-S`` backbone under an ``-L`` label.  The
+resolved model name is recorded in ``model_name`` and in the weight
+fingerprint, so a substitution could never go unnoticed - but the point is
+that it now cannot happen at all.
+
 Transfer-learning modes
 =======================
 ``frozen`` (linear probe)
@@ -32,7 +47,13 @@ from typing import Any
 import torch
 import torch.nn as nn
 
-__all__ = ["EfficientNetV2Backbone", "BackboneConfig", "PretrainedWeightsError"]
+__all__ = [
+    "EfficientNetV2Backbone",
+    "BackboneConfig",
+    "PretrainedWeightsError",
+    "DEFAULT_BACKBONE_NAME",
+    "REQUIRED_VARIANT_TOKEN",
+]
 
 
 class PretrainedWeightsError(RuntimeError):
@@ -46,11 +67,21 @@ class PretrainedWeightsError(RuntimeError):
     """
 
 
+#: The mandated backbone for the final (Pre-Defence) architecture.
+#:
+#: This is the TensorFlow port, which is the variant that ships ImageNet
+#: weights in ``timm``.  The original PyTorch port ``efficientnetv2_l`` has
+#: the same architecture at the same scale but no ImageNet checkpoint.
+DEFAULT_BACKBONE_NAME = "tf_efficientnetv2_l.in1k"
+
+#: The size variant the final architecture mandates.
+REQUIRED_VARIANT_TOKEN = "l"
+
 @dataclass
 class BackboneConfig:
     """Configuration of the EfficientNetV2 backbone."""
 
-    name: str = "efficientnetv2_s"
+    name: str = DEFAULT_BACKBONE_NAME
     pretrained: bool = True
     in_channels: int = 3
     num_classes: int = 0
@@ -70,7 +101,7 @@ class BackboneConfig:
             return default
 
         return cls(
-            name=str(_get("name", "efficientnetv2_s")),
+            name=str(_get("name", DEFAULT_BACKBONE_NAME)),
             pretrained=bool(_get("pretrained", True)),
             in_channels=int(_get("in_channels", 3)),
             num_classes=int(_get("num_classes", 0)),
@@ -115,6 +146,22 @@ class EfficientNetV2Backbone(nn.Module):
         }
 
         model_name = self._resolve_model_name(timm)
+        model_name = self._resolve_model_name(timm)
+
+        # Hard guard: the resolution must never change the requested scale.
+        # This is the last line of defence behind ``_resolve_model_name`` and
+        # it protects against a future change in the candidate selection.
+        requested_variant = self._variant_token(self.config.name)
+        resolved_variant = self._variant_token(model_name)
+        if requested_variant and resolved_variant != requested_variant:
+            raise ValueError(
+                f"Refusing to build the backbone: the configuration requests "
+                f"{self.config.name!r} (variant {requested_variant!r}) but the "
+                f"resolved model is {model_name!r} (variant "
+                f"{resolved_variant!r}). The size variant must never change "
+                f"silently."
+            )
+
         try:
             try:
                 self.model = timm.create_model(model_name, **kwargs)
@@ -156,8 +203,9 @@ class EfficientNetV2Backbone(nn.Module):
                 f"connected machine and copy the Hugging Face cache "
                 f"(~/.cache/huggingface/hub) onto this machine.\n"
                 f"  * The model name has no ImageNet checkpoint. Use "
-                f"'tf_efficientnetv2_s' (the TensorFlow port), which ships "
-                f"ImageNet weights in timm.\n"
+                f"'tf_efficientnetv2_l.in1k' (the TensorFlow port), which "
+                f"ships ImageNet weights in timm.\n"
+
                 f"  * To train from scratch on purpose, set "
                 f"'backbone.pretrained=false' in the configuration "
                 f"(--set backbone.pretrained=False)."
@@ -203,51 +251,90 @@ class EfficientNetV2Backbone(nn.Module):
                 digest.update(name.encode("utf-8"))
                 digest.update(parameter.detach().cpu().numpy().tobytes())
         return digest.hexdigest()[:16]
-
     # ------------------------------------------------------------------
+    @staticmethod
+    def _variant_token(name: str) -> str:
+        """Return the size token of an EfficientNetV2 name (``s``/``m``/``l``).
+
+        The token is what distinguishes ``efficientnetv2_s`` from
+        ``efficientnetv2_l``.  It is used to guarantee that a resolution
+        never crosses a size boundary.
+        """
+        lowered = str(name).lower()
+        for token in ("_l", "_m", "_s"):
+            if token in lowered:
+                return token[-1]
+        return ""
+
     def _resolve_model_name(self, timm: Any) -> str:
 
         """Pick a model name that actually has pretrained weights.
+        The resolution is **strict about the size variant**.  The resolved
+        model must carry the *same* size token as the configured name: an
+        ``-l`` request may only ever resolve to an ``-l`` checkpoint, and a
+        name with *no* size token resolves only within the mandated variant
+        (``-l``), because an unspecified size must never silently become the
+        smaller backbone.
 
-        ``efficientnetv2_s`` (the original PyTorch port) ships **without**
-        ImageNet weights in ``timm``; the TensorFlow port
-        ``tf_efficientnetv2_s`` does.  When the configured name has no
-        pretrained checkpoint, the closest available alternative is used so
-        that transfer learning works out of the box.
+        The only permitted substitution is the *implementation port*: the
+        original PyTorch ``efficientnetv2_l`` ships without ImageNet weights
+        in ``timm``, while the TensorFlow port ``tf_efficientnetv2_l`` does.
+        Both are the same architecture at the same scale.
+
+        An explicitly configured ``-s`` name is honoured as-is.  That is what
+        makes the V1/V2/V3 checkpoints loadable, whose stored configuration
+        names ``tf_efficientnetv2_s``.  The invariant that matters is that
+        the resolution never *changes* the requested scale.
+
         """
         name = self.config.name
         if not self.config.pretrained:
             return name
+
+        variant = self._variant_token(name) or REQUIRED_VARIANT_TOKEN
+
+        def _pick(candidates: set[str]) -> str | None:
+            """Choose the best candidate that keeps the size variant."""
+            allowed = {
+                candidate
+                for candidate in candidates
+                if self._variant_token(candidate) == variant
+            }
+            if not allowed:
+                return None
+            # Prefer the exact name, then the ImageNet-1k variant.
+            if name in allowed:
+                return name
+            for candidate in sorted(allowed):
+                if candidate.endswith(".in1k"):
+                    return candidate
+            return sorted(allowed)[0]
 
         try:
             available = set(timm.list_pretrained(f"*{name}*"))
         except Exception:  # pragma: no cover - defensive
             return name
 
-        if available:
-            # Prefer the exact name if it has weights.
-            if name in available:
-                return name
-            # Otherwise prefer the ImageNet-1k variant of the same family.
-            for candidate in sorted(available):
-                if candidate.endswith(".in1k"):
-                    return candidate
-            return sorted(available)[0]
+        resolved = _pick(available)
+        if resolved is not None:
+            return resolved
 
-        # No weights for this family - try the TensorFlow port, which does
-        # ship ImageNet weights for EfficientNetV2.
+        # No weights for this exact family - try the TensorFlow port, which
+        # ships ImageNet weights for EfficientNetV2.
         try:
             alternatives = set(timm.list_pretrained(f"tf_{name}*"))
         except Exception:  # pragma: no cover
             alternatives = set()
 
-        if alternatives:
-            for candidate in sorted(alternatives):
-                if candidate.endswith(".in1k"):
-                    return candidate
-            return sorted(alternatives)[0]
+        resolved = _pick(alternatives)
+        if resolved is not None:
+            return resolved
 
+        # Nothing usable.  Return the configured name unchanged so that the
+        # caller raises ``PretrainedWeightsError`` with an accurate message
+        # instead of silently loading random weights.
         return name
+
 
     # ------------------------------------------------------------------
     # Transfer-learning control

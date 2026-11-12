@@ -40,6 +40,7 @@ from data.label_mapping import UNIFIED_CLASSES, UNIFIED_PLUS_SCC_CLASSES
 from data.loaders import LOADERS, DatasetManifest
 from data.loaders.base import ManifestSchema
 from data.metadata import MetadataConfig, MetadataEncoder
+from data.metadata_join import join_metadata, metadata_presence
 from data.preprocessing import PreprocessConfig
 from data.splitting import SplitConfig, SplitResult, make_splits, resolve_split_file
 from utils.seeding import get_generator, seed_worker
@@ -713,8 +714,6 @@ def prepare_data_from_audited_manifest(
     ]
     adapted["group_id"] = frame["split_group_id"].astype(str).str.strip()
     adapted["group_type"] = "lesion"
-    adapted["has_metadata"] = False
-    adapted["metadata"] = "{}"
     adapted["source"] = (
         frame["dataset"].astype(str).str.strip()
         + ":"
@@ -737,6 +736,27 @@ def prepare_data_from_audited_manifest(
     adapted["split_audited"] = frame["split"].astype(str).str.strip()
 
     manifest_frame = ManifestSchema.normalise(adapted)
+
+    # -- clinical metadata -------------------------------------------------
+    # The audited manifest carries no metadata column, so the clinical
+    # annotations are joined onto it from the per-dataset source files.
+    # The join is a pure left-join on ``image_id``: it cannot add, remove,
+    # reorder or re-split a row.
+    join_result = join_metadata(manifest_frame, root)
+    manifest_frame = join_result.frame
+    metadata_records = join_result.records
+
+    # The dataset reads the metadata record from the manifest's ``metadata``
+    # column, so the joined record is serialised into it.  The record is
+    # stored as JSON so the column stays a single, type-stable value.
+    import json as _json
+
+    manifest_frame["metadata"] = [
+        _json.dumps(record, sort_keys=True) for record in metadata_records
+    ]
+    manifest_frame["has_metadata"] = [
+        bool(flag) for flag in metadata_presence(metadata_records)
+    ]
 
     # -- split frames ------------------------------------------------------
     train_frame = manifest_frame[manifest_frame["split"] == "train"].reset_index(drop=True)
@@ -858,10 +878,49 @@ def prepare_data_from_audited_manifest(
         "Duplicate detection was not re-run: the manifest has already been "
         "audited and cleaned for exact and near duplicates."
     )
-    warnings.append(
-        "The metadata branch is disabled: the audited manifest carries no "
-        "clinical metadata for these datasets."
+    # -- clinical metadata encoder (train split only) ----------------------
+    metadata_config = MetadataConfig.from_config(config)
+    metadata_encoder: MetadataEncoder | None = None
+
+    # The encoder is fitted on the TRAINING split only.  Fitting on the whole
+    # manifest would leak the validation and test distributions into the
+    # fitted medians and vocabularies.
+    train_metadata_records = [
+        record
+        for record, split in zip(metadata_records, manifest_frame["split"])
+        if str(split) == "train"
+    ]
+
+    has_any_metadata = any(
+        metadata_presence([record])[0] for record in train_metadata_records
     )
+
+    if has_any_metadata:
+        metadata_encoder = MetadataEncoder(metadata_config)
+        metadata_encoder.fit(train_metadata_records)
+        warnings.append(
+            f"metadata encoder fitted on the training split only "
+            f"({len(train_metadata_records)} records, "
+            f"output_dim={metadata_encoder.output_dim}); "
+            f"{join_result.coverage.get('age_present', 0)} rows carry an age, "
+            f"{join_result.coverage.get('sex_present', 0)} a sex and "
+            f"{join_result.coverage.get('location_normalized_usable', 0)} "
+            "a usable normalised location"
+        )
+    else:
+        warnings.append(
+            "No clinical metadata was found in the training split - the "
+            "metadata branch stays disabled."
+        )
+
+    warnings.extend(join_result.warnings)
+    for dataset, summary in join_result.coverage.get("location_mapping", {}).items():
+        warnings.append(
+            f"location mapping for {dataset}: "
+            f"{summary['mapped']}/{summary['total']} values mapped, "
+            f"{summary['unmapped']} unmapped, {summary['missing']} missing "
+            f"({summary['mapped_fraction']:.1%} usable)"
+        )
 
     return PreparedData(
         manifest=manifest_frame,
@@ -869,7 +928,7 @@ def prepare_data_from_audited_manifest(
         harmonisation=harmonisation,
         dedup=None,
         class_names=list(class_names),
-        metadata_encoder=None,
+        metadata_encoder=metadata_encoder,
         class_weights=class_weights,
         train_frame=train_frame,
         val_frame=val_frame,

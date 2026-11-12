@@ -33,6 +33,7 @@ from data.augmentation import (
     build_val_augmentations,
 )
 from data.metadata import MetadataEncoder
+from data.metadata_join import record_has_metadata
 from data.preprocessing import PreprocessConfig, PreprocessingPipeline
 
 __all__ = ["SkinCancerDataset", "SegmentationDataset", "collate_batch"]
@@ -150,11 +151,21 @@ class SkinCancerDataset(Dataset):
             metadata = self._metadata_for(row)
             vector = self.metadata_encoder.transform(metadata)
             sample["metadata"] = torch.from_numpy(np.ascontiguousarray(vector))
+            # The presence flag is computed from the RAW record, never from
+            # the encoded vector.  The encoder's "no metadata" vector is not
+            # all-zero (it carries the missing indicators), so inferring
+            # presence from the vector would wrongly report that a
+            # metadata-less sample HAS metadata and would suppress the
+            # learned missing-metadata embedding.
+            sample["has_metadata"] = torch.tensor(
+                bool(record_has_metadata(metadata)), dtype=torch.bool
+            )
         else:
             sample["metadata"] = torch.zeros(
                 self.metadata_encoder.output_dim if self.metadata_encoder else 0,
                 dtype=torch.float32,
             )
+            sample["has_metadata"] = torch.tensor(False, dtype=torch.bool)
 
         return sample
 
@@ -261,12 +272,18 @@ def collate_batch(batch: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     images = default_collate([item["image"] for item in batch])
     labels = default_collate([item["label"] for item in batch])
     metadata = default_collate([item["metadata"] for item in batch])
+    # The explicit per-sample metadata-presence flag travels with the batch
+    # so the trainer never has to infer it from the encoded vector.
+    has_metadata = default_collate(
+        [item.get("has_metadata", False) for item in batch]
+    )
     sample_ids = [item.get("sample_id", "") for item in batch]
     datasets = [item.get("dataset", "") for item in batch]
     return {
         "image": images,
         "label": labels,
         "metadata": metadata,
+        "has_metadata": has_metadata,
         "sample_id": sample_ids,
         "dataset": datasets,
     }

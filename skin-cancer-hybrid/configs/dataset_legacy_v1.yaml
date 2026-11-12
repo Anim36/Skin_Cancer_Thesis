@@ -1,0 +1,43 @@
+# =============================================================================
+# Legacy preprocessing configuration (V1 / V2 / V3)
+# =============================================================================
+# This file preserves the EXACT input distribution of the V1, V2 and V3
+# experiments so that they stay reproducible.
+#
+# The difference to the final (Pre-Defence) configuration is the noise
+# reduction step:
+#
+#   legacy  : denoise = false   <- what V1/V2/V3 were trained and evaluated with
+#   final   : denoise = true    <- configs/dataset.yaml, the new architecture
+#
+# ``fastNlMeansDenoising`` alters the pixel statistics, so a checkpoint
+# trained with denoise off must be evaluated with denoise off.  Using the
+# final configuration for a legacy checkpoint would be a silent
+# train/serve mismatch.
+#
+# Usage:
+#   python training/train_hybrid.py --config configs/default_legacy_v1.yaml ...
+#   python evaluation/evaluate.py --config configs/default_legacy_v1.yaml ...
+#
+# This file is merged OVER the main dataset configuration, so it only has
+# to state what differs.
+# =============================================================================
+
+preprocessing:
+  # The legacy experiments applied NO noise reduction.
+  denoise: false
+  denoise_strength: 5                # kept for reference; unused when denoise is false
+
+  # Everything else is identical to the final configuration and is stated
+  # here explicitly so that the legacy distribution is fully self-contained
+  # and cannot drift with the main configuration.
+  image_size: 224
+  color_mode: "RGB"
+  interpolation: "bilinear"
+  hair_removal: true
+  hair_removal_method: "dullrazor"
+  clahe: true
+  clahe_clip_limit: 2.0
+  clahe_grid_size: 8
+  normalize: "imagenet"
+  preserve_originals: true

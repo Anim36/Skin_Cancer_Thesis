@@ -1,0 +1,75 @@
+# =============================================================================
+# Legacy configuration - reproduces the V1 / V2 / V3 experiments
+# =============================================================================
+# This entry point reproduces the EXACT configuration of the V1, V2 and V3
+# experiments:
+#
+#   * EfficientNetV2-S backbone (``tf_efficientnetv2_s``),
+#   * the legacy pre-fusion CBAM attention,
+#   * the legacy preprocessing distribution (no noise reduction),
+#   * the legacy batch size of 16.
+#
+# It exists so that the old checkpoints stay reproducible and comparable.
+# It is NOT the configuration of the final architecture - that one is
+# ``configs/default.yaml`` (or ``configs/default_v3.yaml``).
+#
+# Usage:
+#   python evaluation/evaluate.py --config configs/default_legacy_v1.yaml \
+#          --checkpoint runs/hybrid_v2_weighted_ce_20261108/.../best.pth
+# =============================================================================
+
+project:
+  name: skin-cancer-hybrid
+  root: "."
+  seed: 42
+  deterministic: true
+  output_dir: "runs"
+
+paths:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  splits_dir: "data/splits"
+  checkpoints_dir: "checkpoints"
+  logs_dir: "logs"
+  reports_dir: "reports"
+  experiments_dir: "experiments"
+
+datasets:
+  enabled:
+    ham10000: true
+    isic2018: true
+    isic2019: true
+    pad_ufes20: true
+  unified_head_datasets: [ham10000, isic2018, isic2019, pad_ufes20]
+
+hardware:
+  device: "auto"
+  num_workers: 4
+  pin_memory: true
+  persistent_workers: true
+  prefetch_factor: 2
+  allow_amp: true
+  amp_dtype: "float16"
+  cudnn_benchmark: true
+
+logging:
+  tensorboard: true
+  csv_history: true
+  log_every: 20
+  save_checkpoint_every: 1
+
+# The legacy experiments used the batch size of 16 without gradient
+# accumulation.  The final architecture uses batch_size=4 with an
+# accumulation of 4, which reaches the same effective batch size.
+training:
+  batch_size: 16
+  gradient_accumulation_steps: 1
+
+# The includes are merged over this file, so the legacy dataset file must
+# come LAST so that its ``denoise: false`` wins over the default one.
+includes:
+  - configs/dataset.yaml
+  - configs/model.yaml
+  - configs/training.yaml
+  - configs/evaluation.yaml
+  - configs/dataset_legacy_v1.yaml

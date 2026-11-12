@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 
@@ -145,15 +146,34 @@ def main() -> int:
     args = parse_args("Train the U-Net segmenter on ISIC 2018 masks.")
     config = build_config_from_args(args)
 
-    run_dir = make_run_directory(config, "unet")
-    logger = setup_logging("skin-cancer-hybrid", run_dir, filename="train_unet.log")
+    if args.resume:
+        # A resumed run continues in the directory the checkpoint came from,
+        # so the history, the best checkpoint and the log of the interrupted
+        # run are all preserved instead of being split across two folders.
+        run_dir = Path(args.resume).resolve().parent.parent
+        logger = setup_logging(
+            "skin-cancer-hybrid", run_dir, filename="train_unet.log"
+        )
+    else:
+        run_dir = make_run_directory(config, "unet")
+        logger = setup_logging(
+            "skin-cancer-hybrid", run_dir, filename="train_unet.log"
+        )
 
     seed = int(config.get("project.seed", 42))
     seed_everything(seed, deterministic=bool(config.get("project.deterministic", True)))
 
+    # The AMP switch is read from ``hardware.allow_amp``, which is the key
+    # every configuration file actually defines.  The previous code read
+    # ``hardware.amp``, a key that does not exist, so the ``True`` default
+    # silently forced AMP on regardless of the configuration.  A
+    # stage-specific ``unet_training.amp`` overrides it when present.
+    allow_amp = config.get("unet_training.amp", None)
+    if allow_amp is None:
+        allow_amp = config.get("hardware.allow_amp", True)
     device, use_amp, amp_dtype = resolve_device(
         preference=str(config.get("hardware.device", "auto")),
-        allow_amp=bool(config.get("hardware.amp", True)),
+        allow_amp=bool(allow_amp),
         amp_dtype=str(config.get("hardware.amp_dtype", "float16")),
     )
     logger.info("device=%s amp=%s dtype=%s", device, use_amp, amp_dtype)
@@ -197,21 +217,68 @@ def main() -> int:
             invalid[0]["reason"],
         )
 
-    # The segmentation split is derived from the *classification* split so
-    # that the segmentor and the classifier see the same training images.
-    # Any split manifest is accepted; the newest one is used.
+    # The segmentation split is a **separate, derived artifact** produced by
+    # ``scripts/create_segmentation_split.py``.  It groups the images by
+    # perceptual hash (and by lesion id where one exists), so that
+    # near-duplicate images can never straddle the train/validation
+    # boundary.  The classification split cannot express that grouping, so
+    # the derived artifact is preferred.
     splits_dir = Path(config.get("paths.splits_dir", "data/splits"))
-    split_manifest = None
-    candidates = sorted(splits_dir.glob("split_manifest*.csv"))
-    if candidates:
-        split_file = max(candidates, key=lambda p: p.stat().st_mtime)
-        import pandas as pd
+    segmentation_split_file = Path(
+        config.get(
+            "unet_training.split_file",
+            "data/splits/segmentation_split_v1.csv",
+        )
+    )
+    if not segmentation_split_file.is_absolute():
+        segmentation_split_file = ROOT / segmentation_split_file
 
-        split_manifest = pd.read_csv(split_file, keep_default_na=False, dtype=str)
-        logger.info("using the classification split %s", split_file)
+    train_pairs = pd.DataFrame()
+    val_pairs = pd.DataFrame()
+    if segmentation_split_file.exists():
+        split_frame = pd.read_csv(
+            segmentation_split_file, keep_default_na=False, dtype=str
+        )
+        required = {"image_path", "mask_path", "split"}
+        missing = required - set(split_frame.columns)
+        if missing:
+            raise ValueError(
+                f"The segmentation split {segmentation_split_file} is missing "
+                f"the columns {sorted(missing)}."
+            )
+        train_pairs = split_frame[
+            split_frame["split"] == "train"
+        ].reset_index(drop=True)
+        val_pairs = split_frame[
+            split_frame["split"] == "val"
+        ].reset_index(drop=True)
+        logger.info(
+            "using the segmentation split %s (%d train / %d val)",
+            segmentation_split_file.name, len(train_pairs), len(val_pairs),
+        )
+    else:
+        # Fall back to the classification split so that the script still
+        # runs on a checkout without the derived artifact.  The fallback is
+        # logged loudly because it does not carry the duplicate grouping.
+        logger.warning(
+            "the segmentation split %s does not exist; falling back to the "
+            "classification split.  Run scripts/create_segmentation_split.py "
+            "to get a leakage-free segmentation split.",
+            segmentation_split_file,
+        )
+        split_manifest = None
+        candidates = sorted(splits_dir.glob("split_manifest*.csv"))
+        if candidates:
+            split_file = max(candidates, key=lambda p: p.stat().st_mtime)
+            split_manifest = pd.read_csv(
+                split_file, keep_default_na=False, dtype=str
+            )
+            logger.info("using the classification split %s", split_file)
 
-    train_pairs, val_pairs = split_segmentation_pairs(pairs, split_manifest)
-    logger.info("segmentation split: %d train / %d val", len(train_pairs), len(val_pairs))
+        train_pairs, val_pairs = split_segmentation_pairs(pairs, split_manifest)
+        logger.info(
+            "segmentation split: %d train / %d val", len(train_pairs), len(val_pairs)
+        )
 
     if len(train_pairs) == 0:
         logger.error("No training pairs available for the segmentation stage.")
@@ -254,7 +321,10 @@ def main() -> int:
         base_channels=int(config.get("segmentation.base_channels", 32)),
         depth=int(config.get("segmentation.depth", 4)),
         bilinear=bool(config.get("segmentation.bilinear", True)),
-        attention=True,
+        attention=bool(config.get("segmentation.attention", True)),
+        deep_supervision=bool(
+            config.get("segmentation.deep_supervision", False)
+        ),
     ).to(device)
     logger.info(
         "U-Net parameters: %s",
@@ -296,44 +366,136 @@ def main() -> int:
         best_dice = float(payload.get("best_dice", -1.0))
         logger.info("resumed from %s at epoch %d", args.resume, start_epoch)
 
+        # Restore the per-epoch history so that the final CSV covers every
+        # epoch of the experiment, not only the epochs after the resume.
+        history_path = run_dir / "unet_training_history.csv"
+        if history_path.is_file():
+            try:
+                previous = pd.read_csv(history_path)
+                history = previous.to_dict("records")
+                logger.info(
+                    "restored %d epoch(s) of history from %s",
+                    len(history), history_path,
+                )
+            except Exception as exc:  # pragma: no cover - defensive
+                logger.warning("could not restore the training history: %s", exc)
+
+        # The early-stopping counter has to be restored as well, otherwise
+        # a resumed run would forgive the patience of the interrupted run.
+        restored = [
+            row for row in history
+            if float(row.get("val_dice", -1.0)) >= best_dice
+        ]
+        if restored:
+            last_improvement = max(
+                int(row["epoch"]) for row in restored
+            )
+            epochs_without_improvement = max(
+                0, (start_epoch - 1) - last_improvement
+            )
+            logger.info(
+                "early-stopping counter restored to %d",
+                epochs_without_improvement,
+            )
+
     early = config.get("unet_training.early_stopping", {}) or {}
     patience = int(early.get("patience", 8)) if early.get("enabled", True) else None
     epochs_without_improvement = 0
+
+    # Gradient accumulation.  The effective batch size is
+    # ``batch_size * gradient_accumulation_steps``; the peak VRAM only
+    # depends on ``batch_size``, so a small per-device batch can still see
+    # a large effective batch.
+    accum_steps = max(
+        1, int(config.get("unet_training.gradient_accumulation_steps", 1))
+    )
+    grad_clip_norm = float(config.get("unet_training.grad_clip_norm", 5.0))
+    logger.info(
+        "batch_size=%d gradient_accumulation_steps=%d (effective batch %d)",
+        batch_size, accum_steps, batch_size * accum_steps,
+    )
 
     for epoch in range(start_epoch, epochs):
         model.train()
         running_loss = 0.0
         total = 0
-        for batch in train_loader:
+        optimizer.zero_grad(set_to_none=True)
+        micro_batches = len(train_loader)
+        for step, batch in enumerate(train_loader):
             images = batch["image"].to(device, non_blocking=True)
             masks = batch["mask"].to(device, non_blocking=True)
 
-            optimizer.zero_grad(set_to_none=True)
             with autocast_context(device, use_amp, amp_dtype):
                 logits = model(images)
                 if isinstance(logits, list):
                     logits = logits[0]
                 loss = criterion(logits, masks)
 
+            # The loss is scaled so that the accumulated gradient is the
+            # *mean* over the effective batch, not the sum.  The last
+            # micro-batch of an epoch may be smaller than the others; its
+            # share is scaled by the real batch size so that a partial
+            # final batch is weighted correctly.
+            micro_size = images.shape[0]
+            is_last_micro = step == micro_batches - 1
+            if accum_steps > 1 and not is_last_micro:
+                loss = loss / accum_steps
+            elif accum_steps > 1:
+                # Scale by the real size of the remaining accumulation
+                # window rather than by the nominal accumulation count.
+                remaining = micro_batches - step
+                loss = loss * accum_steps / max(1, remaining)
+
             if use_amp:
                 scaler.scale(loss).backward()
+            else:
+                loss.backward()
+
+            running_loss += float(loss.detach()) * micro_size
+            total += micro_size
+
+            is_last_step = (step + 1) % accum_steps == 0 or is_last_micro
+            if not is_last_step:
+                continue
+
+            if use_amp:
                 scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                if grad_clip_norm > 0:
+                    torch.nn.utils.clip_grad_norm_(
+                        model.parameters(), grad_clip_norm
+                    )
                 scaler.step(optimizer)
                 scaler.update()
             else:
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                if grad_clip_norm > 0:
+                    torch.nn.utils.clip_grad_norm_(
+                        model.parameters(), grad_clip_norm
+                    )
                 optimizer.step()
-
-            running_loss += float(loss.detach()) * images.shape[0]
-            total += images.shape[0]
+            optimizer.zero_grad(set_to_none=True)
 
         # -- validation ----------------------------------------------------
         model.eval()
         val_losses: list[float] = []
         predictions: list[np.ndarray] = []
         targets: list[np.ndarray] = []
+
+        # The training pass frees a large block of activation memory at the
+        # end of its backward pass.  The caching allocator then hands that
+        # same block to the validation pass, whose last batch has a
+        # *different* shape (389 validation images are not a multiple of
+        # the batch size).  On the Pascal card this occasionally trips a
+        # cuDNN handle/stream mismatch ("CUDNN_STATUS_BAD_PARAM_STREAM_
+        # MISMATCH"), which aborts the process.
+        #
+        # Draining the allocator and synchronising the device before the
+        # validation pass removes the stale block, so the validation pass
+        # allocates fresh memory instead of reusing the freed one.  This
+        # changes no hyper-parameter and no metric; it only avoids handing
+        # cuDNN a recycled workspace.
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+
         with torch.no_grad():
             for batch in val_loader:
                 images = batch["image"].to(device, non_blocking=True)
@@ -422,8 +584,10 @@ def main() -> int:
             break
 
     # -- persist history ----------------------------------------------------
-    import pandas as pd
-
+    # ``pandas`` is imported at module level.  A local ``import pandas as pd``
+    # here would make ``pd`` a function-local name for the whole of ``main``,
+    # and the earlier use of ``pd.DataFrame()`` would then raise
+    # ``UnboundLocalError``.
     pd.DataFrame(history).to_csv(run_dir / "unet_training_history.csv", index=False)
     summary = {
         "best_dice": best_dice,

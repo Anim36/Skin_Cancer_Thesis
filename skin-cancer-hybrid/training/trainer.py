@@ -62,7 +62,21 @@ def _loader_generator(loader: DataLoader | None) -> Any | None:
 
 @dataclass
 class TrainerConfig:
-    """Runtime configuration of the trainer."""
+    """Runtime configuration of the trainer.
+
+    Gradient accumulation
+    =====================
+    ``gradient_accumulation_steps`` is the number of micro-batches whose
+    gradients are accumulated into one optimiser step.  The **effective
+    batch size** is therefore::
+
+        effective_batch_size = batch_size * gradient_accumulation_steps
+
+    With the shipped configuration (``batch_size=4`` and
+    ``gradient_accumulation_steps=4``) the optimiser sees 16 samples per
+    step, which is the batch size the original recipe expected, while the
+    activation footprint stays inside an 8 GiB card.
+    """
 
     epochs: int = 50
     learning_rate: float = 1e-4
@@ -76,6 +90,15 @@ class TrainerConfig:
     warmup_epochs: int = 0
     warmup_start_lr: float = 1e-7
     grad_clip_norm: float = 5.0
+    # Number of micro-batches whose gradients are accumulated into one
+    # optimiser step.  EfficientNetV2-L on an 8 GiB card needs a small
+    # per-step batch; accumulation restores the effective batch size.
+    #
+    # The effective batch size is ``batch_size * gradient_accumulation_steps``:
+    # with the shipped configuration (batch_size=4, accumulation=4) the
+    # optimiser sees 16 samples per step, which is the batch size the
+    # original recipe expected.
+    gradient_accumulation_steps: int = 1
     amp: bool = True
     channels_last: bool = False
     early_stopping: dict[str, Any] = field(default_factory=dict)
@@ -316,8 +339,22 @@ class Trainer:
         has_metadata = None
         if metadata is not None and self.metadata_dim > 0:
             metadata = metadata.to(self.device, non_blocking=True)
-            has_metadata = metadata.abs().sum(dim=1) > 0
             metadata = metadata.float()
+            # The presence flag comes from the dataset, which computes it
+            # from the RAW metadata record.  It must NOT be inferred from the
+            # encoded vector: the encoder's "no metadata" vector carries the
+            # missing indicators and is therefore not all-zero, so an
+            # ``abs().sum() > 0`` test would mark every sample as having
+            # metadata and the learned missing-metadata embedding would never
+            # be applied.
+            flag = batch.get("has_metadata")
+            if flag is not None:
+                has_metadata = flag.to(self.device, non_blocking=True).reshape(-1)
+            else:
+                # Fallback for batches produced without the flag (for example
+                # a custom collate function).  An all-zero metadata vector is
+                # the only safe signal here.
+                has_metadata = metadata.abs().sum(dim=1) > 0
         else:
             metadata = None
 
@@ -337,32 +374,50 @@ class Trainer:
         all_labels: list[int] = []
         all_preds: list[int] = []
         start = time.time()
+        # Gradient accumulation lets EfficientNetV2-L run with a small
+        # per-step batch on an 8 GiB card while the optimiser still sees the
+        # effective batch size the recipe expects.
+        accum_steps = max(1, int(self.config.gradient_accumulation_steps))
+        steps_per_epoch = len(self.train_loader)
+
+        self.optimizer.zero_grad(set_to_none=True)
 
         for step, batch in enumerate(self.train_loader):
             images, labels, metadata, has_metadata = self._prepare_batch(batch)
-
-            self.optimizer.zero_grad(set_to_none=True)
 
             with autocast_context(self.device, self.use_amp, self.amp_dtype):
                 logits = self.model(images, metadata, has_metadata)
                 loss = self.criterion(logits, labels)
 
+            # Scale the loss so the accumulated gradient equals the gradient
+            # of the full effective batch.
+            scaled_loss = loss / accum_steps
+
             if self.scaler is not None and self.use_amp:
-                self.scaler.scale(loss).backward()
-                if self.config.grad_clip_norm and self.config.grad_clip_norm > 0:
-                    self.scaler.unscale_(self.optimizer)
-                    torch.nn.utils.clip_grad_norm_(
-                        self.model.parameters(), self.config.grad_clip_norm
-                    )
-                self.scaler.step(self.optimizer)
-                self.scaler.update()
+                self.scaler.scale(scaled_loss).backward()
             else:
-                loss.backward()
-                if self.config.grad_clip_norm and self.config.grad_clip_norm > 0:
-                    torch.nn.utils.clip_grad_norm_(
-                        self.model.parameters(), self.config.grad_clip_norm
-                    )
-                self.optimizer.step()
+                scaled_loss.backward()
+
+            is_last_step = step == steps_per_epoch - 1
+            should_step = (step + 1) % accum_steps == 0 or is_last_step
+
+            if should_step:
+                if self.scaler is not None and self.use_amp:
+                    if self.config.grad_clip_norm and self.config.grad_clip_norm > 0:
+                        self.scaler.unscale_(self.optimizer)
+                        torch.nn.utils.clip_grad_norm_(
+                            self.model.parameters(), self.config.grad_clip_norm
+                        )
+                    self.scaler.step(self.optimizer)
+                    self.scaler.update()
+                else:
+                    if self.config.grad_clip_norm and self.config.grad_clip_norm > 0:
+                        torch.nn.utils.clip_grad_norm_(
+                            self.model.parameters(), self.config.grad_clip_norm
+                        )
+                    self.optimizer.step()
+
+                self.optimizer.zero_grad(set_to_none=True)
 
             batch_size = labels.size(0)
             running_loss += float(loss.detach()) * batch_size

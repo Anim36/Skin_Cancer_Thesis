@@ -50,10 +50,18 @@ __all__ = [
     "MetadataConfig",
     "encode_metadata_row",
     "MISSING_TOKEN",
+    "REQUESTED_FIELDS",
+    "AVAILABLE_FIELDS",
+    "UNAVAILABLE_FIELDS",
+    "FieldAvailability",
+    "field_availability",
+    "normalise_field_aliases",
 ]
 
 MISSING_TOKEN = "<MISSING>"
 UNKNOWN_TOKEN = "<UNKNOWN>"
+UNKNOWN_TOKEN = "<UNKNOWN>"
+UNMAPPED_TOKEN = "<UNMAPPED>"
 
 #: Columns that must never be used as metadata features.
 FORBIDDEN_FEATURE_NAMES: set[str] = {
@@ -62,9 +70,262 @@ FORBIDDEN_FEATURE_NAMES: set[str] = {
 }
 
 
+# ----------------------------------------------------------------------
+# The six requested metadata fields and their actual availability
+# ----------------------------------------------------------------------
+# The thesis requests six clinical fields.  Their availability was verified
+# against the raw source files; see
+# ``reports/predefence_upgrade/complete_architecture_roadmap.md`` section 3
+# for the measured coverage figures.
+#
+# Three of them exist in the datasets that contribute rows to the audited
+# manifest (HAM10000 and ISIC 2019).  Three of them exist in **no** dataset
+# that the manifest contains.  The unavailable ones are recorded here with
+# their reason rather than being imputed, proxied or estimated from the
+# image: the project never fabricates clinical metadata.
+
+
+@dataclass(frozen=True)
+class FieldAvailability:
+    """Availability of one requested metadata field.
+
+    Attributes
+    ----------
+    name:
+        The project field name.
+    kind:
+        ``"numerical"`` or ``"categorical"``.
+    available:
+        Whether any dataset in the audited manifest records the field.
+    reason:
+        Why the field is available or unavailable.
+    sources:
+        The dataset keys that record the field.
+    """
+
+    name: str
+    kind: str
+    available: bool
+    reason: str
+    sources: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-serialisable summary."""
+        return {
+            "name": self.name,
+            "kind": self.kind,
+            "available": self.available,
+            "reason": self.reason,
+            "sources": list(self.sources),
+        }
+
+
+#: The six fields requested for the multimodal model.
+REQUESTED_FIELDS: tuple[FieldAvailability, ...] = (
+    FieldAvailability(
+        name="age",
+        kind="numerical",
+        available=True,
+        reason=(
+            "Recorded by HAM10000 as 'age' (9958/10015 rows) and by ISIC 2019 "
+            "as 'age_approx' (24894/25331 rows)."
+        ),
+        sources=("ham10000", "isic2019"),
+    ),
+    FieldAvailability(
+        name="sex",
+        kind="categorical",
+        available=True,
+        reason=(
+            "Recorded by HAM10000 as 'sex' (10015/10015 rows) and by ISIC 2019 "
+            "as 'sex' (24947/25331 rows)."
+        ),
+        sources=("ham10000", "isic2019"),
+    ),
+    FieldAvailability(
+        name="location",
+        kind="categorical",
+        available=True,
+        reason=(
+            "Recorded by HAM10000 as 'localization' (15 values) and by ISIC "
+            "2019 as 'anatom_site_general' (8 values).  Kept side by side as "
+            "location_ham / location_isic with a validated location_normalized "
+            "(decision D8)."
+        ),
+        sources=("ham10000", "isic2019"),
+    ),
+    FieldAvailability(
+        name="lesion_duration",
+        kind="categorical",
+        available=False,
+        reason=(
+            "No duration, evolution or onset column exists in HAM10000, "
+            "ISIC 2018 or ISIC 2019.  PAD-UFES-20 has no duration column "
+            "either.  The field is structurally unavailable and is not "
+            "imputed."
+        ),
+    ),
+    FieldAvailability(
+        name="family_history",
+        kind="categorical",
+        available=False,
+        reason=(
+            "No family-history column exists in HAM10000, ISIC 2018 or ISIC "
+            "2019.  PAD-UFES-20 records 'skin_cancer_history' and "
+            "'cancer_history', which are the patient's own history, not a "
+            "family history, and PAD-UFES-20 is not in the audited "
+            "manifest in any case."
+        ),
+    ),
+    FieldAvailability(
+        name="skin_type",
+        kind="categorical",
+        available=False,
+        reason=(
+            "No skin-type or Fitzpatrick column exists in HAM10000, ISIC "
+            "2018 or ISIC 2019.  PAD-UFES-20 has 'fitspatrick', but it is "
+            "excluded from the audited manifest by design rule 7, so the "
+            "field cannot be used.  It is not estimated from the image, "
+            "because that would be a fabricated clinical value."
+        ),
+    ),
+)
+
+#: The requested fields that actually exist in the audited datasets.
+AVAILABLE_FIELDS: tuple[str, ...] = tuple(
+    spec.name for spec in REQUESTED_FIELDS if spec.available
+)
+
+#: The requested fields that do not exist anywhere in the audited datasets.
+UNAVAILABLE_FIELDS: tuple[str, ...] = tuple(
+    spec.name for spec in REQUESTED_FIELDS if not spec.available
+)
+
+
+def normalise_field_aliases(raw: Mapping[str, Any]) -> dict[str, str]:
+    """Normalise a configured alias map into ``source column -> canonical field``.
+
+    The canonical direction of an alias is **source dataset column ->
+    canonical project field**.  One canonical field may be reachable through
+    several source columns, because HAM10000 and ISIC 2019 name the same
+    clinical concept differently (``age`` versus ``age_approx``).
+
+    Two input spellings are accepted and both are normalised to the same
+    canonical direction:
+
+    1. ``{"age_approx": "age"}`` - already canonical.  The source column is
+       the key, the canonical field is the value.
+    2. ``{"age": ["age", "age_approx"]}`` - the convenient YAML form, where
+       the key is the canonical field and the value lists the source
+       columns.  It is expanded into
+       ``{"age": "age", "age_approx": "age"}``.
+
+    A list value is never stringified: the earlier implementation turned
+    ``["age", "age_approx"]`` into the literal key ``"['age', 'age_approx']"``,
+    which could never match a real column name and silently disabled the
+    whole alias mechanism.
+
+    Parameters
+    ----------
+    raw:
+        The configured alias mapping.
+
+    Returns
+    -------
+    dict[str, str]
+        A mapping from source column name onto canonical project field.
+
+    Raises
+    ------
+    ValueError
+        If a value is neither a string nor a sequence of strings, or if two
+        different source columns claim the same canonical field with
+        conflicting values.
+    """
+    if not isinstance(raw, Mapping):
+        raise ValueError(
+            "field_aliases must be a mapping, got "
+            f"{type(raw).__name__}."
+        )
+
+    resolved: dict[str, str] = {}
+
+    for key, value in raw.items():
+        entry = str(key).strip()
+        if not entry:
+            continue
+
+        if isinstance(value, str):
+            # Scalar form: ``{source column: canonical field}``.
+            canonical = value.strip()
+            if not canonical:
+                continue
+            resolved[entry] = canonical
+        elif isinstance(value, Mapping):
+            raise ValueError(
+                f"field_aliases[{entry!r}] must be a string or a list of "
+                f"strings, not a mapping."
+            )
+        elif isinstance(value, (list, tuple, set)):
+            # List form: ``{canonical field: [source column, ...]}``.
+            # The key is the canonical field and every element is a source
+            # column that feeds it.
+            for source_column in value:
+                column = str(source_column).strip()
+                if not column:
+                    continue
+                resolved[column] = entry
+            # The canonical column itself is always a valid source.
+            resolved.setdefault(entry, entry)
+        else:
+            raise ValueError(
+                f"field_aliases[{entry!r}] must be a string or a list of "
+                f"strings, got {type(value).__name__}."
+            )
+
+    return dict(resolved)
+
+
+
+def field_availability(name: str) -> FieldAvailability:
+    """Return the availability record of a requested field.
+
+    Raises
+    ------
+    KeyError
+        If ``name`` is not one of the six requested fields.
+    """
+
+    for spec in REQUESTED_FIELDS:
+        if spec.name == name:
+            return spec
+    raise KeyError(
+        f"{name!r} is not one of the requested metadata fields: "
+        f"{[spec.name for spec in REQUESTED_FIELDS]}"
+    )
+
+
 @dataclass
 class MetadataConfig:
-    """Which metadata fields to use and how."""
+    """Which metadata fields to use and how.
+
+    Field aliases
+    =============
+    ``field_aliases`` maps a *source* column name onto a *project* field
+    name.  This is how a single schema covers datasets that name the same
+    clinical concept differently - ISIC2019 ships ``age_approx`` and
+    ``anatom_site_general`` where HAM10000 ships ``age`` and
+    ``localization``.  A project field that is absent from a record falls
+    back to its alias.
+
+    Location fields (decision D8)
+    ============================
+    The anatomical location is deliberately **not** a single merged field.
+    ``location_ham`` and ``location_isic`` hold the raw vocabularies and are
+    never remapped; ``location_normalized`` holds the separately validated
+    harmonisation produced by :mod:`data.location`.  See that module for the
+    exact rules.
+    """
 
     numerical: list[str] = field(default_factory=lambda: ["age"])
     categorical: list[str] = field(
@@ -74,6 +335,22 @@ class MetadataConfig:
     missing_strategy_categorical: str = "special_token"
     normalize_numerical: bool = True
     max_categories: int = 64
+    #: Maps a **source dataset column name** onto a **canonical project
+    #: field name**.  One canonical field may have several source aliases:
+    #: ``{"age_approx": "age", "age": "age"}`` means that either the
+    #: ISIC-style ``age_approx`` column or the HAM-style ``age`` column
+    #: populates the canonical ``age`` field.  The direction is always
+    #: source -> canonical and it is never inverted.
+    field_aliases: dict[str, str] = field(default_factory=dict)
+
+    #: The raw per-dataset location fields kept side by side (decision D8).
+    location_fields: list[str] = field(
+        default_factory=lambda: ["location_ham", "location_isic"]
+    )
+    #: The separately validated harmonised location field.
+    location_normalized_field: str = "location_normalized"
+    #: Records which dataset contributed the metadata.
+    source_field: str = "metadata_source"
 
     @classmethod
     def from_config(cls, config: Any) -> "MetadataConfig":
@@ -88,10 +365,20 @@ class MetadataConfig:
         if not isinstance(strategy, Mapping):
             strategy = {}
 
+        aliases = _get("field_aliases", {}) or {}
+        if not isinstance(aliases, Mapping):
+            aliases = {}
+
+        field_aliases = normalise_field_aliases(aliases)
+
+        location_fields = _get("location_fields", None)
+        if location_fields is None:
+            location_fields = ["location_ham", "location_isic"]
+
         return cls(
             numerical=list(_get("numerical", ["age"])),
             categorical=list(_get("categorical", ["sex", "localization",
-                                                 "skin_cancer_history"])),
+                                                  "skin_cancer_history"])),
             missing_strategy_numerical=str(
                 strategy.get("numerical", "median_then_indicator")
             ),
@@ -100,6 +387,12 @@ class MetadataConfig:
             ),
             normalize_numerical=bool(_get("normalize_numerical", True)),
             max_categories=int(_get("max_categories", 64)),
+            field_aliases=field_aliases,
+            location_fields=[str(name) for name in location_fields],
+            location_normalized_field=str(
+                _get("location_normalized_field", "location_normalized")
+            ),
+            source_field=str(_get("source_field", "metadata_source")),
         )
 
 
@@ -138,19 +431,68 @@ def encode_metadata_row(
     row: Mapping[str, Any] | None,
     numerical: Sequence[str],
     categorical: Sequence[str],
+    aliases: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Extract and clean the metadata fields from a single record.
 
-    Returns a dict with one entry per requested field.  A ``None`` ``row``
-    yields an all-missing record, which the encoder maps to the dedicated
-    "no metadata" vector.
+    Parameters
+    ----------
+    row:
+        The raw record.  A ``None`` row yields an all-missing record, which
+        the encoder maps to the dedicated "no metadata" vector.
+    numerical:
+        The numerical field names to extract.
+    categorical:
+        The categorical field names to extract.
+    aliases:
+        Optional mapping of *source* column names onto *canonical* field
+        names, as produced by :func:`normalise_field_aliases`.  A canonical
+        field that is absent from the row falls back to any of its source
+        aliases, which is how one schema covers datasets that name the same
+        clinical concept differently (ISIC2019's ``age_approx`` versus
+        HAM10000's ``age``, for example).  The canonical column itself is
+        always consulted first.
+
+
+    Returns
+    -------
+    dict
+        One entry per requested field.
     """
     out: dict[str, Any] = {}
     source = row or {}
+    alias_map = dict(aliases or {})
+
+    # ``alias_map`` maps a SOURCE column onto the CANONICAL field.  Build
+    # the reverse index once: canonical field -> ordered source columns.
+    # The canonical name itself is always tried first, so a record that
+    # already uses the canonical name needs no alias at all.
+    by_canonical: dict[str, list[str]] = {}
+    for source_column, canonical_field in alias_map.items():
+        by_canonical.setdefault(str(canonical_field), []).append(
+            str(source_column)
+        )
+
+    def _is_present(value: Any) -> bool:
+        return value is not None and str(value).strip() != ""
+
+    def _lookup(name: str) -> Any:
+        # 1. The canonical column itself.
+        value = source.get(name)
+        if _is_present(value):
+            return value
+        # 2. Any source column that is an alias of this canonical field.
+        for alias in by_canonical.get(name, ()):
+            value = source.get(alias)
+            if _is_present(value):
+                return value
+        return None
+
+
     for name in numerical:
-        out[name] = _clean_numeric(source.get(name))
+        out[name] = _clean_numeric(_lookup(name))
     for name in categorical:
-        out[name] = _clean_string(source.get(name))
+        out[name] = _clean_string(_lookup(name))
     return out
 
 
@@ -245,18 +587,27 @@ class MetadataEncoder:
             counts: dict[str, int] = {}
             for value in values:
                 counts[value] = counts.get(value, 0) + 1
-            # Reserve index 0 for <MISSING> and 1 for <UNKNOWN>; the rest are
-            # ordered by descending frequency so the encoding is deterministic
-            # and reflects the training distribution.
+            # Reserve the leading indices for the special states: <MISSING>,
+            # <UNKNOWN> and <UNMAPPED>.  These are *states*, not anatomical
+            # categories, so they must not occupy the ordinary vocabulary
+            # slots: a value that could not be harmonised without a guess
+            # carries no anatomical information and must not be learned as
+            # if it did.
+            special_states = (MISSING_TOKEN, UNKNOWN_TOKEN, UNMAPPED_TOKEN)
             ordered = sorted(
-                (v for v in counts if v != MISSING_TOKEN),
+                (v for v in counts if v not in special_states),
                 key=lambda v: (-counts[v], v),
             )
-            ordered = ordered[: max(0, self.config.max_categories - 2)]
-            vocabulary = {MISSING_TOKEN: 0, UNKNOWN_TOKEN: 1}
+            ordered = ordered[: max(0, self.config.max_categories - len(special_states))]
+            vocabulary = {
+                MISSING_TOKEN: 0,
+                UNKNOWN_TOKEN: 1,
+                UNMAPPED_TOKEN: 2,
+            }
             for offset, value in enumerate(ordered):
-                vocabulary[value] = offset + 2
+                vocabulary[value] = offset + len(special_states)
             self.categorical_vocabularies[name] = vocabulary
+
 
         self._compute_output_dim()
         self._build_no_metadata_vector()
@@ -312,7 +663,10 @@ class MetadataEncoder:
                     else np.zeros(self.output_dim, dtype=np.float32))
 
         values = encode_metadata_row(
-            record, self.config.numerical, self.config.categorical
+            record,
+            self.config.numerical,
+            self.config.categorical,
+            aliases=self.config.field_aliases,
         )
         vector = np.zeros(self.output_dim, dtype=np.float32)
         offset = 0

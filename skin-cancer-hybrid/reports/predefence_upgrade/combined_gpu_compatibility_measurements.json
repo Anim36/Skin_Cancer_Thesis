@@ -1,0 +1,913 @@
+{
+  "environment": {
+    "python_version": "3.12.4 (tags/v3.12.4:8e8a4ba, Jun  6 2024, 19:30:16) [MSC v.1940 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.17134-SP0",
+    "os_release": "10",
+    "torch_version": "2.4.1+cu118",
+    "torch_cuda_version": "11.8",
+    "cudnn_version": 90100,
+    "numpy_version": "1.26.4",
+    "gpu_name": "GeForce GTX 1070",
+    "gpu_total_memory_bytes": 8589934592,
+    "gpu_total_memory_MiB": 8192.0,
+    "gpu_compute_capability": "6.1",
+    "gpu_multi_processor_count": 15,
+    "cuda_available": true,
+    "device_count": 1,
+    "nvidia_smi_before": {
+      "total_MiB": 8192,
+      "used_MiB": 593
+    },
+    "nvidia_smi_driver": "461.33",
+    "amp_hardware_supported": false,
+    "amp_note": "GTX 1070 is compute capability 6.1 (Pascal). torch.cuda.amp.autocast with float16 is NOT natively supported on this architecture; cuDNN emulates it via software kernels. bfloat16 also requires CC >= 8.0. AMP was therefore probed with float16 and the result is reported as-is."
+  },
+  "configuration": {
+    "config_file": "configs\\default.yaml",
+    "backbone.name": "tf_efficientnetv2_l.in1k",
+    "backbone.pretrained": true,
+    "backbone.in_channels": 3,
+    "preprocessing.image_size": 224,
+    "preprocessing.color_mode": "RGB",
+    "preprocessing.denoise": true,
+    "preprocessing.hair_removal": true,
+    "preprocessing.clahe": true,
+    "training.batch_size": 4,
+    "training.gradient_accumulation_steps": 4,
+    "hybrid.architecture_version": 2,
+    "hybrid.use_segmentation": false,
+    "hybrid.unet_checkpoint": null,
+    "attention.type": "vector_channel",
+    "attention.apply_on": "fused_vector",
+    "segmentation": {
+      "dataset": "isic2018",
+      "images_subdir": "ISIC2018_Training_Input",
+      "masks_subdir": "ISIC2018_Training_GroundTruth",
+      "encoder": "unet",
+      "in_channels": 3,
+      "out_channels": 1,
+      "base_channels": 32,
+      "depth": 4,
+      "bilinear": true
+    },
+    "DEFAULT_BACKBONE_NAME": "tf_efficientnetv2_l.in1k",
+    "REQUIRED_VARIANT_TOKEN": "l"
+  },
+  "unet_checkpoint_search": {
+    "patterns_searched": [
+      "**/unet*.pth",
+      "**/*segmentation*.pth",
+      "**/checkpoints/unet*",
+      "**/*u_net*.pth",
+      "**/*unet*.pt"
+    ],
+    "found": [],
+    "configured_path": null,
+    "available": false
+  },
+  "unet": {
+    "base_channels": 32,
+    "depth": 4,
+    "bilinear": true,
+    "encoder": "unet",
+    "pretrained_checkpoint_available": false,
+    "param_count": 8721205,
+    "weights_source": "RANDOM INITIALISATION - no trained U-Net checkpoint exists; used ONLY to measure shape/memory compatibility",
+    "mem_after_load": {
+      "allocated_MiB": 34.16,
+      "reserved_MiB": 44.0,
+      "max_allocated_MiB": 34.16,
+      "max_reserved_MiB": 44.0
+    },
+    "nvidia_smi_after_load": {
+      "total_MiB": 8192,
+      "used_MiB": 711
+    },
+    "forward_output_shape": [
+      1,
+      1,
+      224,
+      224
+    ],
+    "forward_output_dtype": "torch.float32",
+    "forward_output_finite": true,
+    "mask_matches_classifier_input_geometry": true,
+    "mem_after_forward": {
+      "allocated_MiB": 34.93,
+      "reserved_MiB": 94.0,
+      "max_allocated_MiB": 76.94,
+      "max_reserved_MiB": 94.0
+    }
+  },
+  "backbone": {
+    "requested_name": "tf_efficientnetv2_l.in1k",
+    "resolved_model_name": "tf_efficientnetv2_l.in1k",
+    "variant_token": "l",
+    "is_efficientnetv2_l": true,
+    "feature_dim": 1280,
+    "param_count": 117234272,
+    "pretrained": true,
+    "pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+    "no_efficientnetv2_s_fallback": true,
+    "explicit_s_request_probe": {
+      "tf_efficientnetv2_s.in1k": {
+        "accepted": true,
+        "resolved": "tf_efficientnetv2_s.in1k"
+      },
+      "efficientnetv2_s": {
+        "accepted": true,
+        "resolved": "tf_efficientnetv2_s.in1k"
+      }
+    },
+    "mem_after_load": {
+      "allocated_MiB": 493.16,
+      "reserved_MiB": 516.0,
+      "max_allocated_MiB": 493.16,
+      "max_reserved_MiB": 516.0
+    },
+    "nvidia_smi_after_load": {
+      "total_MiB": 8192,
+      "used_MiB": 1798
+    }
+  },
+  "metadata": {
+    "source": "derived from the fitted metadata encoder on the audited manifest (read-only)",
+    "output_dim": 18,
+    "numerical_fields": [
+      "age"
+    ],
+    "categorical_fields": [
+      "sex",
+      "location_normalized"
+    ],
+    "vocab_sizes": {
+      "sex": 5,
+      "location_normalized": 11
+    },
+    "coverage": {
+      "total_rows": 21219,
+      "matched_to_a_source_row": 21219,
+      "no_source_row": 0,
+      "age_present": 21096,
+      "sex_present": 21096,
+      "location_normalized_usable": 19670,
+      "per_dataset": {
+        "HAM10000": {
+          "matched": 10012,
+          "age": 9955,
+          "sex": 9955,
+          "location_normalized": 8602
+        },
+        "ISIC2019": {
+          "matched": 11207,
+          "age": 11141,
+          "sex": 11141,
+          "location_normalized": 11068
+        }
+      },
+      "requested_fields": {
+        "age": {
+          "kind": "numerical",
+          "available": true,
+          "present_rows": 21096,
+          "coverage_fraction": 0.9942033083557189,
+          "sources": [
+            "ham10000",
+            "isic2019"
+          ],
+          "reason": "Recorded by HAM10000 as 'age' (9958/10015 rows) and by ISIC 2019 as 'age_approx' (24894/25331 rows)."
+        },
+        "sex": {
+          "kind": "categorical",
+          "available": true,
+          "present_rows": 21096,
+          "coverage_fraction": 0.9942033083557189,
+          "sources": [
+            "ham10000",
+            "isic2019"
+          ],
+          "reason": "Recorded by HAM10000 as 'sex' (10015/10015 rows) and by ISIC 2019 as 'sex' (24947/25331 rows)."
+        },
+        "location": {
+          "kind": "categorical",
+          "available": true,
+          "present_rows": 19670,
+          "coverage_fraction": 0.9269993873415335,
+          "sources": [
+            "ham10000",
+            "isic2019"
+          ],
+          "reason": "Recorded by HAM10000 as 'localization' (15 values) and by ISIC 2019 as 'anatom_site_general' (8 values).  Kept side by side as location_ham / location_isic with a validated location_normalized (decision D8)."
+        },
+        "lesion_duration": {
+          "kind": "categorical",
+          "available": false,
+          "present_rows": 0,
+          "coverage_fraction": 0.0,
+          "sources": [],
+          "reason": "No duration, evolution or onset column exists in HAM10000, ISIC 2018 or ISIC 2019.  PAD-UFES-20 has no duration column either.  The field is structurally unavailable and is not imputed."
+        },
+        "family_history": {
+          "kind": "categorical",
+          "available": false,
+          "present_rows": 0,
+          "coverage_fraction": 0.0,
+          "sources": [],
+          "reason": "No family-history column exists in HAM10000, ISIC 2018 or ISIC 2019.  PAD-UFES-20 records 'skin_cancer_history' and 'cancer_history', which are the patient's own history, not a family history, and PAD-UFES-20 is not in the audited manifest in any case."
+        },
+        "skin_type": {
+          "kind": "categorical",
+          "available": false,
+          "present_rows": 0,
+          "coverage_fraction": 0.0,
+          "sources": [],
+          "reason": "No skin-type or Fitzpatrick column exists in HAM10000, ISIC 2018 or ISIC 2019.  PAD-UFES-20 has 'fitspatrick', but it is excluded from the audited manifest by design rule 7, so the field cannot be used.  It is not estimated from the image, because that would be a fabricated clinical value."
+        }
+      },
+      "location_mapping": {
+        "HAM10000": {
+          "source": "ham10000",
+          "location_field": "localization",
+          "total": 10012,
+          "mapped": 8368,
+          "unmapped": 1410,
+          "missing": 0,
+          "unknown": 234,
+          "source_only": 0,
+          "mapped_fraction": 0.8357970435477428,
+          "raw_values": {
+            "back": 2191,
+            "lower extremity": 2077,
+            "trunk": 1403,
+            "upper extremity": 1118,
+            "abdomen": 1022,
+            "face": 745,
+            "chest": 406,
+            "foot": 319,
+            "unknown": 234,
+            "neck": 168,
+            "scalp": 128,
+            "hand": 90,
+            "ear": 56,
+            "genital": 48,
+            "acral": 7
+          },
+          "normalised_values": {
+            "posterior torso": 2191,
+            "lower extremity": 2077,
+            "anterior torso": 1428,
+            "<UNMAPPED>": 1410,
+            "upper extremity": 1208,
+            "head/neck": 1097,
+            "palms/soles": 319,
+            "<UNKNOWN>": 234,
+            "oral/genital": 48
+          }
+        },
+        "ISIC2019": {
+          "source": "isic2019",
+          "location_field": "anatom_site_general",
+          "total": 11207,
+          "mapped": 11068,
+          "unmapped": 0,
+          "missing": 139,
+          "unknown": 0,
+          "source_only": 0,
+          "mapped_fraction": 0.9875970375658071,
+          "raw_values": {
+            "anterior torso": 4891,
+            "head/neck": 2579,
+            "lower extremity": 1987,
+            "upper extremity": 1198,
+            "palms/soles": 353,
+            "<MISSING>": 139,
+            "oral/genital": 59,
+            "lateral torso": 1
+          },
+          "normalised_values": {
+            "anterior torso": 4891,
+            "head/neck": 2579,
+            "lower extremity": 1987,
+            "upper extremity": 1198,
+            "palms/soles": 353,
+            "<MISSING>": 139,
+            "oral/genital": 59,
+            "lateral torso": 1
+          }
+        }
+      }
+    }
+  },
+  "hybrid_model": {
+    "architecture_version": 2,
+    "attention_type": "vector_channel",
+    "attention_apply_on": "fused_vector",
+    "fusion_type": "concat",
+    "fusion_dim": 256,
+    "metadata_dim": 18,
+    "use_metadata": true,
+    "num_classes": 7,
+    "param_count": 117921467,
+    "feature_dim": 1280,
+    "metadata_feature_dim": 64,
+    "attention_after_fusion": true
+  },
+  "checkpoints": [
+    {
+      "path": "runs\\_aborted_randominit_baseline_2026-11-06\\checkpoints\\best.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20539991,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\_aborted_randominit_baseline_2026-11-06\\checkpoints\\last.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20539991,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\baseline_smoke_20261107\\baseline_20261107-213927\\checkpoints\\best.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20539991,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\baseline_smoke_20261107\\baseline_20261107-213927\\checkpoints\\last.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20539991,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_20261109-181003\\checkpoints\\best.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_20261109-181003\\checkpoints\\last.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_full_20261108\\hybrid_20261108-010731\\checkpoints\\best.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_full_20261108\\hybrid_20261108-010731\\checkpoints\\last.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_smoke_20261108\\hybrid_20261108-002742\\checkpoints\\best.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_smoke_20261108\\hybrid_20261108-002742\\checkpoints\\last.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_v2_weighted_ce_20261108\\hybrid_20261108-155436\\checkpoints\\best.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    },
+    {
+      "path": "runs\\hybrid_v2_weighted_ce_20261108\\hybrid_20261108-155436\\checkpoints\\last.pth",
+      "loaded": true,
+      "strict": true,
+      "class_names": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "class_order_matches_canonical": true,
+      "num_classes": 7,
+      "metadata_dim": 0,
+      "backbone_name_in_checkpoint": "tf_efficientnetv2_s",
+      "rebuilt_backbone": "tf_efficientnetv2_s",
+      "rebuilt_param_count": 20812041,
+      "forward_shape": [
+        1,
+        7
+      ],
+      "forward_finite": true
+    }
+  ],
+  "checkpoint_summary": {
+    "total": 12,
+    "loaded_ok": 12,
+    "all_class_order_canonical": true,
+    "distinct_backbones": [
+      "tf_efficientnetv2_s"
+    ]
+  },
+  "combined_memory_stages": {
+    "before_models_loaded": {
+      "torch": {
+        "allocated_MiB": 956.44,
+        "reserved_MiB": 978.0,
+        "max_allocated_MiB": 956.44,
+        "max_reserved_MiB": 978.0
+      },
+      "nvidia_smi": {
+        "total_MiB": 8192,
+        "used_MiB": 2260
+      }
+    },
+    "after_inference": {
+      "torch": {
+        "allocated_MiB": 967.16,
+        "reserved_MiB": 1046.0,
+        "max_allocated_MiB": 1216.49,
+        "max_reserved_MiB": 1330.0
+      },
+      "nvidia_smi": {
+        "total_MiB": 8192,
+        "used_MiB": 2353
+      }
+    }
+  },
+  "combined_inference": [
+    {
+      "batch_size": 1,
+      "fp32": {
+        "ok": true,
+        "logits_shape": [
+          1,
+          7
+        ],
+        "finite": true,
+        "latency_ms_total": 244.15,
+        "latency_ms_per_image": 244.15,
+        "max_abs_repeat_diff": 0.0,
+        "repeatable": true,
+        "peak": {
+          "allocated_MiB": 965.14,
+          "reserved_MiB": 1044.0,
+          "max_allocated_MiB": 1007.35,
+          "max_reserved_MiB": 1044.0
+        },
+        "softmax_sums_to_one": true,
+        "requires_grad": false,
+        "grad_fn": false
+      },
+      "amp_fp16": {
+        "ok": true,
+        "logits_shape": [
+          1,
+          7
+        ],
+        "logits_dtype": "torch.float16",
+        "finite": false,
+        "latency_ms_total": 130.93,
+        "latency_ms_per_image": 130.93,
+        "peak": {
+          "allocated_MiB": 965.14,
+          "reserved_MiB": 1186.0,
+          "max_allocated_MiB": 1169.67,
+          "max_reserved_MiB": 1186.0
+        },
+        "requires_grad": false,
+        "max_abs_diff_vs_fp32": null
+      }
+    },
+    {
+      "batch_size": 2,
+      "fp32": {
+        "ok": true,
+        "logits_shape": [
+          2,
+          7
+        ],
+        "finite": true,
+        "latency_ms_total": 101.1,
+        "latency_ms_per_image": 50.55,
+        "max_abs_repeat_diff": 0.0,
+        "repeatable": true,
+        "peak": {
+          "allocated_MiB": 965.82,
+          "reserved_MiB": 1082.0,
+          "max_allocated_MiB": 1051.11,
+          "max_reserved_MiB": 1082.0
+        },
+        "softmax_sums_to_one": true,
+        "requires_grad": false,
+        "grad_fn": false
+      },
+      "amp_fp16": {
+        "ok": true,
+        "logits_shape": [
+          2,
+          7
+        ],
+        "logits_dtype": "torch.float16",
+        "finite": false,
+        "latency_ms_total": 128.22,
+        "latency_ms_per_image": 64.11,
+        "peak": {
+          "allocated_MiB": 965.82,
+          "reserved_MiB": 1184.0,
+          "max_allocated_MiB": 1171.44,
+          "max_reserved_MiB": 1184.0
+        },
+        "requires_grad": false,
+        "max_abs_diff_vs_fp32": null
+      }
+    },
+    {
+      "batch_size": 4,
+      "fp32": {
+        "ok": true,
+        "logits_shape": [
+          4,
+          7
+        ],
+        "finite": true,
+        "latency_ms_total": 112.15,
+        "latency_ms_per_image": 28.04,
+        "max_abs_repeat_diff": 0.0,
+        "repeatable": true,
+        "peak": {
+          "allocated_MiB": 967.07,
+          "reserved_MiB": 1228.0,
+          "max_allocated_MiB": 1137.61,
+          "max_reserved_MiB": 1228.0
+        },
+        "softmax_sums_to_one": true,
+        "requires_grad": false,
+        "grad_fn": false
+      },
+      "amp_fp16": {
+        "ok": true,
+        "logits_shape": [
+          4,
+          7
+        ],
+        "logits_dtype": "torch.float16",
+        "finite": false,
+        "latency_ms_total": 116.23,
+        "latency_ms_per_image": 29.06,
+        "peak": {
+          "allocated_MiB": 967.07,
+          "reserved_MiB": 1330.0,
+          "max_allocated_MiB": 1216.49,
+          "max_reserved_MiB": 1330.0
+        },
+        "requires_grad": false,
+        "max_abs_diff_vs_fp32": null
+      }
+    }
+  ],
+  "segmentation_blend": [
+    {
+      "blend": "lesion_focused",
+      "ok": true,
+      "blended_shape": [
+        1,
+        3,
+        224,
+        224
+      ],
+      "blended_finite": true,
+      "seg_off_logits_finite": true,
+      "seg_on_logits_finite": true,
+      "seg_on_differs_from_off": true,
+      "background_equals_image_mean": true
+    },
+    {
+      "blend": "mask",
+      "ok": true,
+      "blended_shape": [
+        1,
+        3,
+        224,
+        224
+      ],
+      "blended_finite": true,
+      "seg_off_logits_finite": true,
+      "seg_on_logits_finite": true,
+      "seg_on_differs_from_off": true,
+      "background_equals_image_mean": null
+    },
+    {
+      "blend": "mean",
+      "ok": true,
+      "blended_shape": [
+        1,
+        3,
+        224,
+        224
+      ],
+      "blended_finite": true,
+      "seg_off_logits_finite": true,
+      "seg_on_logits_finite": true,
+      "seg_on_differs_from_off": false,
+      "background_equals_image_mean": null
+    },
+    {
+      "blend": "none",
+      "ok": true,
+      "blended_shape": [
+        1,
+        3,
+        224,
+        224
+      ],
+      "blended_finite": true,
+      "seg_off_logits_finite": true,
+      "seg_on_logits_finite": true,
+      "seg_on_differs_from_off": false,
+      "background_equals_image_mean": null
+    }
+  ],
+  "metadata_paths": [
+    {
+      "case": "all_present",
+      "ok": true,
+      "shape": [
+        2,
+        7
+      ],
+      "finite": true,
+      "differs_from_all_absent": true
+    },
+    {
+      "case": "all_absent",
+      "ok": true,
+      "shape": [
+        2,
+        7
+      ],
+      "finite": true,
+      "differs_from_all_absent": null
+    },
+    {
+      "case": "mixed",
+      "ok": true,
+      "shape": [
+        2,
+        7
+      ],
+      "finite": true,
+      "differs_from_all_absent": true
+    }
+  ],
+  "class_order": {
+    "canonical": [
+      "MEL",
+      "NV",
+      "BCC",
+      "AKIEC",
+      "BKL",
+      "DF",
+      "VASC"
+    ],
+    "checkpoint_class_names_all_identical": true,
+    "num_classes_from_config": 7,
+    "label_mapping_canonical_classes": [
+      "MEL",
+      "NV",
+      "BCC",
+      "AKIEC",
+      "BKL",
+      "DF",
+      "VASC"
+    ],
+    "label_mapping_matches": true
+  },
+  "nvidia_smi_final": {
+    "total_MiB": 8192,
+    "used_MiB": 2353
+  },
+  "safety": {
+    "loss_backward_called": false,
+    "optimizer_step_called": false,
+    "checkpoints_created_or_modified": false,
+    "manifest_modified": false,
+    "holdout_inspected": false,
+    "gradients_tracked_during_inference": false,
+    "note": "Every forward pass ran under model.eval() + torch.inference_mode(). No optimizer was ever constructed."
+  },
+  "errors": []
+}

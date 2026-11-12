@@ -1,5 +1,25 @@
 """Attention mechanisms: channel attention, spatial attention and CBAM.
 
+Attention on a 1-D fused vector (decision A)
+=============================================
+The Pre-Defence architecture requires the attention module to run **after** the
+image and metadata features are fused.  Under the final decision the fusion is
+1-D - the two feature *vectors* are concatenated - so the attention that
+follows it operates on a 1-D vector of shape ``(N, C)`` and not on a 4-D
+feature map.
+
+That distinction matters.  The 2-D CBAM below pools over the channel axis of a
+4-D map to build a *spatial* attention map; on a 1-D vector that axis does not
+exist, so applying CBAM there would be meaningless.  The attention that the
+1-D path needs is a *feature/channel* attention: it re-weights the fused
+feature dimensions themselves.
+
+:class:`VectorChannelAttention` is that mechanism - the squeeze-and-excitation
+idea of :class:`ChannelAttention` applied to a vector instead of a map.  It is
+added alongside the existing modules; ``ChannelAttention``, ``SpatialAttention``
+and ``CBAM`` are deliberately left untouched so that the V1/V2/V3 checkpoints
+and the CBAM-based ablation keep working exactly as before.
+
 Mathematical background
 =======================
 **Channel attention (squeeze-and-excitation style)**
@@ -56,6 +76,7 @@ __all__ = [
     "ChannelAttention",
     "SpatialAttention",
     "CBAM",
+    "VectorChannelAttention",
     "build_attention",
 ]
 
@@ -169,11 +190,88 @@ class CBAM(nn.Module):
         return out
 
 
+class VectorChannelAttention(nn.Module):
+    """Squeeze-and-excitation channel attention for a 1-D feature vector.
+
+    This is the attention module that the live (decision A) path uses.  It is
+    applied to the **concatenated** image and metadata vector, i.e. *after* the
+    fusion, and it answers the question *"which fused feature dimensions
+    matter?"*.
+
+    The mechanism is the same as :class:`ChannelAttention` but without the
+    spatial axes:
+
+    .. math::
+        z_c = F_c, \\qquad
+        s = \\sigma\\big(W_2 \\,\\delta(W_1 z)\\big), \\qquad
+        \\tilde{F}_c = s_c \\cdot F_c
+
+    where :math:`z` is the vector itself, so the "squeeze" is a no-op and the
+    module becomes a two-layer bottleneck MLP that produces one attention
+    weight per feature dimension.
+
+    Parameters
+    ----------
+    channels:
+        Length of the feature vector, i.e. ``image_dim + metadata_dim`` for
+        the fused vector.
+    reduction_ratio:
+        The bottleneck ratio :math:`r`.  ``r=16`` matches the CBAM default.
+    """
+
+    def __init__(self, channels: int, reduction_ratio: int = 16) -> None:
+        super().__init__()
+        if channels <= 0:
+            raise ValueError("channels must be positive")
+        if reduction_ratio <= 0:
+            raise ValueError("reduction_ratio must be positive")
+
+        # Guard against a reduction that would collapse to zero channels.
+        hidden = max(1, channels // reduction_ratio)
+
+        self.channels = int(channels)
+        self.hidden = hidden
+        self.fc = nn.Sequential(
+            nn.Linear(channels, hidden, bias=True),
+            nn.ReLU(inplace=True),
+            nn.Linear(hidden, channels, bias=True),
+        )
+
+    def forward(self, x: torch.Tensor, return_weights: bool = False):
+        """Reweight the feature dimensions of ``x``.
+
+        Parameters
+        ----------
+        x:
+            Feature vector of shape ``(N, C)``.
+        return_weights:
+            When ``True`` also return the attention weights ``(N, C)``.
+        """
+        if x.dim() != 2:
+            raise ValueError(
+                "VectorChannelAttention expects a 2-D (N, C) feature vector, "
+                f"but received shape {tuple(x.shape)}."
+            )
+        if x.shape[1] != self.channels:
+            raise ValueError(
+                f"VectorChannelAttention was built for {self.channels} "
+                f"channels but received {x.shape[1]}."
+            )
+
+        weights = torch.sigmoid(self.fc(x))
+        out = x * weights
+
+        if return_weights:
+            return out, weights
+        return out
+
+
 def build_attention(
     channels: int,
     attention_type: str = "cbam",
     reduction_ratio: int = 16,
     spatial_kernel_size: int = 7,
+    vector_dim: int | None = None,
 ) -> nn.Module | None:
     """Factory that builds the requested attention module.
 
@@ -182,7 +280,10 @@ def build_attention(
     channels:
         Number of feature channels the attention operates on.
     attention_type:
-        ``cbam`` | ``channel`` | ``spatial`` | ``none``.
+        ``cbam`` | ``channel`` | ``spatial`` | ``vector_channel`` | ``none``.
+    vector_dim:
+        Length of the 1-D feature vector for ``vector_channel``.  Defaults to
+        ``channels`` when it is not given.
 
     Returns
     -------
@@ -202,7 +303,12 @@ def build_attention(
         return ChannelAttention(channels, reduction_ratio)
     if attention_type == "spatial":
         return SpatialAttention(spatial_kernel_size)
+    if attention_type == "vector_channel":
+        return VectorChannelAttention(
+            channels if vector_dim is None else vector_dim,
+            reduction_ratio,
+        )
     raise ValueError(
         f"Unknown attention type {attention_type!r}. "
-        "Expected one of: cbam, channel, spatial, none."
+        "Expected one of: cbam, channel, spatial, vector_channel, none."
     )

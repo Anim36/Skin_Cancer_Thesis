@@ -6,7 +6,12 @@
 
 training:
   epochs: 50
-  batch_size: 16
+  # EfficientNetV2-L on the 8 GiB GTX 1070.  The per-step batch is small and
+  # the effective batch is restored with gradient accumulation, so the
+  # activation footprint stays inside the card while the optimisation maths
+  # keeps the batch size the recipe expects.
+  batch_size: 4
+  gradient_accumulation_steps: 4     # effective batch = 4 x 4 = 16
   # Gradual unfreezing / fine-tuning schedule
   freeze_backbone_epochs: 0        # epochs trained with a frozen backbone
   unfreeze_at_epoch: null          # epoch at which the backbone unfreezes
@@ -74,20 +79,48 @@ training:
   allow_unverified_resume: false
 
 unet_training:
+  # ---- ISIC 2018 Task 1 segmentation stage --------------------------
+  # The derived split artifact produced by
+  # ``scripts/create_segmentation_split.py``.  It groups the images by
+  # perceptual hash (and by lesion id where one exists), so near-duplicate
+  # images can never straddle the train/validation boundary.  The audited
+  # classification manifest is NOT used for this split.
+  split_file: "data/splits/segmentation_split_v1.csv"
+
   epochs: 30
-  batch_size: 8
+  # GTX 1070 (8 GiB) conservative default.  The U-Net at 224x224 with
+  # base_channels=32 is far smaller than the classifier, so a per-device
+  # batch of 4 leaves ample head-room for the optimiser state.
+  batch_size: 4
+  # Gradient accumulation restores an effective batch of 16 without
+  # increasing the peak VRAM.  Set to 1 to disable.
+  gradient_accumulation_steps: 4
   lr: 1.0e-4
   weight_decay: 1.0e-4
   loss: "dice_bce"                 # dice_bce | bce | dice
   dice_weight: 1.0
   bce_weight: 1.0
   scheduler: "cosine"
+  # Mixed precision for the segmentation stage.  FP32 is the initial
+  # default on this card: the measured AMP behaviour on a GTX 1070 was a
+  # slow-down at every batch size that was tested, so AMP must not be
+  # enabled without a fresh measurement on the *training* graph.  This key
+  # overrides ``hardware.allow_amp`` for the segmenter only.
+  amp: false
+  # Gradient clipping.  The value is the maximum L2 norm of the gradient
+  # vector; 0 disables the clipping.
+  grad_clip_norm: 1.0
   early_stopping:
     enabled: true
     patience: 8
     monitor: "val_dice"
     mode: "max"
   image_size: 224
+  # The U-Net geometry is NOT configured here: it lives in the
+  # ``segmentation`` block of ``configs/model.yaml`` (``base_channels``,
+  # ``depth``, ``bilinear``), so that the classifier and the segmenter
+  # cannot drift apart.  It must match the geometry of the checkpoint that
+  # is loaded, because the state dict is loaded strictly.
 
 hyperparameter_search:
   enabled: false

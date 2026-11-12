@@ -132,7 +132,11 @@ class MetadataEncoderNetwork(nn.Module):
 
         if has_metadata is None:
             # A metadata vector is considered absent when it carries no
-            # information at all (all zeros).
+            # information at all (all zeros).  This is only a fallback: the
+            # dataset and the trainer both supply the explicit flag, because
+            # the encoder's "no metadata" vector is NOT all-zero (it carries
+            # the missing indicators) and inferring from it would wrongly
+            # report that every sample has metadata.
             has_metadata = metadata.abs().sum(dim=1) > 0
 
         # Keep the mask boolean until after the inversion, then cast.

@@ -1,28 +1,5 @@
-"""Train the complete hybrid classifier.
 
-Usage
------
-::
-
-    python training/train_hybrid.py --data-dir data/raw
-    python training/train_hybrid.py --data-dir data/raw --include-scc
-    python training/train_hybrid.py --set training.epochs=50 training.batch_size=16
-    python training/train_hybrid.py --resume runs/hybrid/checkpoints/last.pth
-
-What this script does
----------------------
-1. Builds the leakage-safe data pipeline (see :mod:`data.pipeline`).
-2. Fits the metadata encoder **and** the class weights on the training split
-   only.
-3. Instantiates the hybrid model - optionally with U-Net segmentation and
-   attention, depending on the configuration.
-4. Trains with AdamW, separate backbone/head learning rates, AMP, gradient
-   clipping, early stopping and checkpointing.
-5. Writes TensorBoard logs, a CSV history and a JSON summary.
-
-The test split is **not** touched here.  It is evaluated once, by
-``evaluation/evaluate.py``, after the model configuration is final.
-"""
+"""Train the complete hybrid classifier using either raw data or an audited manifest."""
 
 from __future__ import annotations
 
@@ -36,14 +13,23 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from data.pipeline import build_dataloaders, prepare_data
+from data.pipeline import (
+    build_dataloaders,
+    prepare_data,
+    prepare_data_from_audited_manifest,
+)
 from models.hybrid_model import (
     HybridModelConfig,
     HybridSkinCancerModel,
     model_config_to_dict,
 )
 from models.losses import build_loss
-from training.cli_utils import build_config_from_args, make_run_directory, parse_args, print_banner
+from training.cli_utils import (
+    build_config_from_args,
+    make_run_directory,
+    parse_args,
+    print_banner,
+)
 from training.trainer import Trainer, TrainerConfig
 from utils.logging_utils import setup_logging
 from utils.seeding import seed_everything
@@ -68,6 +54,9 @@ def build_trainer_config(config, run_dir: Path, args) -> TrainerConfig:
         warmup_epochs=int(training.get("warmup_epochs", 0)),
         warmup_start_lr=float(training.get("warmup_start_lr", 1e-7)),
         grad_clip_norm=float(training.get("grad_clip_norm", 5.0)),
+        gradient_accumulation_steps=int(
+            training.get("gradient_accumulation_steps", 1)
+        ),
         amp=bool(training.get("amp", True)),
         channels_last=bool(training.get("channels_last", False)),
         early_stopping=dict(early),
@@ -92,25 +81,71 @@ def build_trainer_config(config, run_dir: Path, args) -> TrainerConfig:
 
 def main() -> int:
     print_banner("Hybrid skin-lesion classification training")
-    args = parse_args("Train the complete hybrid model.")
+
+    args = parse_args(
+        "Train the complete hybrid model.",
+        extra_arguments=[
+            (
+                ("--audited-manifest",),
+                {
+                    "type": str,
+                    "default": None,
+                    "help": (
+                        "Use a previously audited CSV manifest verbatim. "
+                        "This disables raw-data harmonization, deduplication "
+                        "and split generation."
+                    ),
+                },
+            )
+        ],
+    )
     config = build_config_from_args(args)
 
     run_dir = make_run_directory(config, "hybrid")
-    logger = setup_logging("skin-cancer-hybrid", run_dir, filename="train_hybrid.log")
+    logger = setup_logging(
+        "skin-cancer-hybrid",
+        run_dir,
+        filename="train_hybrid.log",
+    )
 
     seed = int(config.get("project.seed", 42))
-    seed_everything(seed, deterministic=bool(config.get("project.deterministic", True)))
+    seed_everything(
+        seed,
+        deterministic=bool(config.get("project.deterministic", True)),
+    )
     logger.info("seed=%d output=%s", seed, run_dir)
 
     # -- data ---------------------------------------------------------------
-    prepared = prepare_data(
-        config,
-        datasets=args.datasets,
-        raw_dir=args.data_dir,
-        include_scc=args.include_scc,
-    )
+    if args.audited_manifest:
+        manifest_path = Path(args.audited_manifest).resolve()
+        if not manifest_path.is_file():
+            logger.error("Audited manifest not found: %s", manifest_path)
+            return 1
+
+        logger.info("loading audited manifest: %s", manifest_path)
+        prepared = prepare_data_from_audited_manifest(
+            config,
+            str(manifest_path),
+        )
+        logger.info(
+            "AUDITED MODE: using existing split verbatim; "
+            "no re-harmonization, deduplication or re-splitting."
+        )
+    else:
+        logger.warning(
+            "RAW DATA MODE: prepare_data() will process datasets and "
+            "derive/reuse splits. This is not the audited primary experiment."
+        )
+        prepared = prepare_data(
+            config,
+            datasets=args.datasets,
+            raw_dir=args.data_dir,
+            include_scc=args.include_scc,
+        )
+
     for message in prepared.warnings:
         logger.warning("%s", message)
+
     logger.info(
         "data ready | train=%d val=%d test=%d | classes=%s",
         len(prepared.train_frame),
@@ -120,31 +155,68 @@ def main() -> int:
     )
 
     if len(prepared.train_frame) == 0:
-        logger.error("The training split is empty - check the dataset directory.")
+        logger.error("The training split is empty.")
         return 1
+
+    if len(prepared.val_frame) == 0:
+        logger.error("The validation split is empty.")
+        return 1
+
+    logger.info(
+        "split sizes | train=%d validation=%d test=%d | total=%d",
+        len(prepared.train_frame),
+        len(prepared.val_frame),
+        len(prepared.test_frame),
+        len(prepared.manifest),
+    )
+    logger.info("class names (head order): %s", prepared.class_names)
+
+    for split_name, frame in (
+        ("train", prepared.train_frame),
+        ("validation", prepared.val_frame),
+        ("test", prepared.test_frame),
+    ):
+        counts = frame["canonical_label"].value_counts().to_dict()
+        logger.info("%s class counts: %s", split_name, counts)
 
     train_loader, val_loader, _ = build_dataloaders(prepared, config)
 
     # -- model --------------------------------------------------------------
-    metadata_dim = prepared.metadata_encoder.output_dim if prepared.metadata_encoder else 0
-    model_config = HybridModelConfig.from_config(config, num_classes=prepared.num_classes)
+    metadata_dim = (
+        prepared.metadata_encoder.output_dim
+        if prepared.metadata_encoder is not None
+        else 0
+    )
+
+    model_config = HybridModelConfig.from_config(
+        config,
+        num_classes=prepared.num_classes,
+    )
     model_config.metadata_dim = metadata_dim
     model_config.use_metadata = bool(metadata_dim > 0)
 
     if model_config.use_segmentation:
-        logger.info("segmentation stage ENABLED (checkpoint: %s)", model_config.unet_checkpoint)
+        logger.info(
+            "segmentation stage ENABLED (checkpoint: %s)",
+            model_config.unet_checkpoint,
+        )
 
     model = HybridSkinCancerModel(model_config)
+
     logger.info(
-        "model ready | params=%s | classes=%d | metadata_dim=%d",
+        "model ready | params=%s | classes=%d | metadata_dim=%d | "
+        "attention=%s | attention_type=%s",
         f"{sum(p.numel() for p in model.parameters()):,}",
         prepared.num_classes,
         metadata_dim,
+        model_config.use_attention,
+        model_config.attention_type,
     )
 
     # -- loss ---------------------------------------------------------------
     training = config.get("training", {}) or {}
     focal = training.get("focal", {}) or {}
+
     criterion = build_loss(
         name=str(training.get("loss", "weighted_focal")),
         num_classes=prepared.num_classes,
@@ -153,6 +225,7 @@ def main() -> int:
         alpha=focal.get("alpha", None),
         label_smoothing=float(focal.get("label_smoothing", 0.0)),
     )
+
     logger.info(
         "loss=%s gamma=%s | class weights (from train split): %s",
         training.get("loss", "weighted_focal"),
@@ -180,19 +253,29 @@ def main() -> int:
     )
 
     summary = trainer.fit(resume_from=args.resume)
-    logger.info("training finished | best metric %.4f", summary["best_metric"])
+    logger.info(
+        "training finished | best metric %.4f",
+        summary["best_metric"],
+    )
 
-    # Persist the metadata encoder next to the checkpoint so that inference
-    # applies exactly the same transformation.
     if prepared.metadata_encoder is not None:
         encoder_path = run_dir / "checkpoints" / "metadata_encoder.pkl"
         prepared.metadata_encoder.save(encoder_path)
         logger.info("metadata encoder saved -> %s", encoder_path)
 
-    with (run_dir / "data_summary.json").open("w", encoding="utf-8") as handle:
+    with (run_dir / "data_summary.json").open(
+        "w",
+        encoding="utf-8",
+    ) as handle:
         json.dump(prepared.summary(), handle, indent=2, default=str)
 
-    logger.info("now evaluate the test split with: python evaluation/evaluate.py --checkpoint %s", summary["best_checkpoint"])
+    logger.info(
+        "best checkpoint: %s",
+        summary["best_checkpoint"],
+    )
+    logger.info(
+        "Test evaluation must be performed separately after model selection."
+    )
     return 0
 
 

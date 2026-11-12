@@ -115,6 +115,120 @@ class FusionLayer(nn.Module):
                 "concat, gated, attention, concat_gated."
             )
 
+
+    # ------------------------------------------------------------------
+    @property
+    def concatenated_dim(self) -> int:
+        """Length of the *raw* concatenated vector, before the projection.
+
+        Under decision A the attention operates on this vector, so the fusion
+        has to be able to hand it out before it is compressed to
+        ``fusion_dim``.
+        """
+        if self.metadata_dim <= 0:
+            return self.image_dim
+        return self.image_dim + self.metadata_dim
+
+    # ------------------------------------------------------------------
+    def forward_concat(
+        self,
+        image_features: torch.Tensor,
+        metadata_features: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Return the raw concatenated vector, before any projection.
+
+        This is the ``F_fused = Concatenate(F_img, F_meta)`` of decision A.
+        The attention module consumes this vector directly.
+        """
+        if self.metadata_dim <= 0 or metadata_features is None:
+            return image_features
+
+        if metadata_features.shape[0] != image_features.shape[0]:
+            raise ValueError(
+                "Batch size mismatch between image features "
+                f"({image_features.shape[0]}) and metadata features "
+                f"({metadata_features.shape[0]})."
+            )
+
+        return torch.cat([image_features, metadata_features], dim=1)
+
+    # ------------------------------------------------------------------
+    def split_concatenated(
+        self,
+        concatenated: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Split a concatenated vector back into its image and metadata halves.
+
+        The ``gated`` and ``attention`` fusion modes operate on the two
+        feature sources *separately* rather than on the concatenated vector,
+        so the decision-A path - which attends the concatenated vector -
+        has to split the attended vector again before it can apply them.
+        """
+        if self.metadata_dim <= 0:
+            return concatenated, None
+
+        if concatenated.shape[1] != self.concatenated_dim:
+            raise ValueError(
+                f"The concatenated vector has {concatenated.shape[1]} "
+                f"dimensions, but the fusion layer expects "
+                f"{self.concatenated_dim}."
+            )
+
+        image_features = concatenated[:, : self.image_dim]
+        metadata_features = concatenated[:, self.image_dim :]
+        return image_features, metadata_features
+
+    # ------------------------------------------------------------------
+    def forward_from_concatenated(
+        self,
+        concatenated: torch.Tensor,
+    ) -> torch.Tensor:
+        """Apply the fusion transform to an already-concatenated vector.
+
+        Used by the decision-A path: the attention re-weights the
+        concatenated vector first, and this method then performs the
+        type-specific fusion transform and the projection to ``fusion_dim``.
+
+        All four fusion modes are supported.  ``concat`` and
+        ``concat_gated`` consume the concatenated vector directly; ``gated``
+        and ``attention`` need the two halves separately, so the attended
+        vector is split first.
+        """
+        if self.metadata_dim <= 0:
+            return self.dropout(self.projection(concatenated))
+
+        if self.fusion_type == "concat":
+            return self.dropout(self.projection(concatenated))
+
+        if self.fusion_type == "concat_gated":
+            gate = self.gate(concatenated)
+            return self.dropout(self.projection(gate * concatenated))
+
+        image_features, metadata_features = self.split_concatenated(
+            concatenated
+        )
+
+        if self.fusion_type == "gated":
+            projected = self.metadata_projection(metadata_features)
+            gate = torch.sigmoid(self.gate(image_features))
+            fused = gate * image_features + projected
+            return self.dropout(self.projection(fused))
+
+        if self.fusion_type == "attention":
+            projected = self.metadata_projection(metadata_features).unsqueeze(1)
+            query = self.query(projected)
+            key = self.key(image_features).unsqueeze(1)
+            value = self.value(image_features).unsqueeze(1)
+            attended, _ = self.attention(query, key, value)
+            fused = image_features + attended.squeeze(1)
+            return self.dropout(self.projection(fused))
+
+        raise ValueError(
+            f"Unknown fusion type {self.fusion_type!r}. Expected one of: "
+            "concat, concat_gated, gated, attention."
+        )
+    # ------------------------------------------------------------------
+
     # ------------------------------------------------------------------
     def forward(
         self,

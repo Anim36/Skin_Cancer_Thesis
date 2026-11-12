@@ -29,7 +29,17 @@ preprocessing:
   clahe: true
   clahe_clip_limit: 2.0
   clahe_grid_size: 8
-  denoise: false
+  # Noise reduction is part of the required enhancement pipeline for the
+  # FINAL (Pre-Defence) architecture.
+  #
+  # IMPORTANT - this changes the input distribution.  The V1/V2/V3
+  # checkpoints were trained with denoise DISABLED, so evaluating them
+  # under this setting would feed them images they never saw.  The legacy
+  # distribution is preserved in ``configs/dataset_legacy_v1.yaml`` and the
+  # legacy experiments are reproduced with it.  See
+  # reports/predefence_upgrade/implementation_report.md, "Preprocessing
+  # versioning".
+  denoise: true
   denoise_strength: 5                # fastNlMeansDenoising h parameter
   normalize: "imagenet"              # imagenet | unit | none
   preserve_originals: true
@@ -105,22 +115,40 @@ deduplication:
   block_descriptor_size: 16
 
 metadata:
-  # PAD-UFES-20 clinical fields. Fitted encoders are saved with the model so
-  # inference uses exactly the training-time transformation.
+  # Clinical fields. Fitted encoders are saved with the model so inference
+  # uses exactly the training-time transformation.
+  #
+  # The six fields requested for the thesis were checked against the raw
+  # source files.  Three of them exist in the datasets that are actually in
+  # the audited manifest (HAM10000 and ISIC 2019) and are used here:
+  #
+  #   age      -> HAM10000 'age',        ISIC 2019 'age_approx'
+  #   sex      -> HAM10000 'sex',        ISIC 2019 'sex'
+  #   location -> HAM10000 'localization', ISIC 2019 'anatom_site_general'
+  #
+  # The other three requested fields - lesion duration, family history and
+  # skin type - exist in NO dataset of the audited manifest, so they are not
+  # used and never imputed.  See data/metadata.py REQUESTED_FIELDS.
   numerical: ["age"]
-  categorical: ["sex", "localization", "skin_cancer_history"]
+  categorical: ["sex", "location_normalized"]
   # Which datasets may contribute clinical metadata.
   #
-  # ONLY PAD-UFES-20 ships validated clinical annotations that were recorded
-  # for the study.  HAM10000, ISIC 2018 and ISIC 2019 redistribute partial
-  # clinical fields in some mirrors, but they are not comparable to
-  # PAD-UFES-20 and their provenance is uncertain.  They are therefore
-  # excluded by default so that the multimodal comparison measures the effect
-  # of *real, study-grade* clinical metadata rather than a mix of sources.
-  #
-  # Set to true only if you have verified the provenance of the clinical
-  # fields in your copy of the dataset.
-  source_datasets: ["pad_ufes20"]
+  # HAM10000 and ISIC 2019 are the two datasets that actually contribute rows
+  # to the audited manifest, and both ship real clinical annotations for age,
+  # sex and anatomical lesion site.  PAD-UFES-20 is excluded from the
+  # manifest by design rule 7 and therefore contributes nothing here.
+  source_datasets: ["ham10000", "isic2019"]
+  # Source column name -> canonical project field name.  ISIC 2019 names the
+  # same clinical concepts differently from HAM10000.  Several source columns
+  # may feed the same canonical field; the canonical column itself always
+  # wins when a record carries it.
+  field_aliases:
+    age_approx: "age"
+    age: "age"
+    gender: "sex"
+    sex: "sex"
+    localization: "location_ham"
+    anatom_site_general: "location_isic"
   missing_strategy:
     numerical: "median_then_indicator"
     categorical: "special_token"

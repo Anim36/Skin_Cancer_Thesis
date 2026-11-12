@@ -7,9 +7,10 @@
 # =============================================================================
 
 backbone:
-  # The backbone automatically resolves a pretrained variant of the same
-  # family when the configured name has no checkpoint, but naming the
-  # pretrained-capable model explicitly avoids the resolution step.
+  # EfficientNetV2-L is the MANDATED backbone for the Pre-Defence
+  # architecture.  The resolution step is strict about the size variant: an
+  # "efficientnetv2_l" configuration can only ever resolve to an "-l"
+  # checkpoint, so the model can never silently degrade to "-s".
   #
   # IMPORTANT: `pretrained: true` REQUIRES working Hugging Face access.  The
   # ImageNet checkpoint is downloaded through `huggingface_hub`, and timm
@@ -19,7 +20,7 @@ backbone:
   # loaded the backbone now raises `PretrainedWeightsError` instead of
   # degrading to random initialisation.
   # Set this to `false` only for a deliberate from-scratch control experiment.
-  name: "tf_efficientnetv2_s"      # timm model name (ImageNet pretrained)
+  name: "tf_efficientnetv2_l.in1k"  # timm model name (ImageNet pretrained)
   pretrained: true
 
   in_channels: 3
@@ -36,10 +37,15 @@ backbone:
 
 attention:
   enabled: true
-  type: "cbam"                     # cbam | channel | spatial | none
+  # Decision A: the attention is a 1-D feature/channel attention applied to
+  # the CONCATENATED image+metadata vector, i.e. AFTER the fusion.  The 2-D
+  # CBAM is not used on a 1-D vector because a vector has no spatial axis.
+  type: "vector_channel"           # vector_channel | cbam | channel | spatial | none
   reduction_ratio: 16
   spatial_kernel_size: 7
-  apply_on: "features"             # features | pooled | both
+  # "fused_vector" = decision A (after the fusion).
+  # "features"     = legacy pre-fusion CBAM on the backbone map (V1/V2/V3).
+  apply_on: "fused_vector"         # fused_vector | features
 
 metadata_encoder:
   enabled: true
@@ -71,14 +77,31 @@ segmentation:
   base_channels: 32
   depth: 4
   bilinear: true
+  # Attention gates on the skip connections.  The geometry of the U-Net is
+  # a single source of truth: it is shared by the training script and by
+  # the hybrid model, and it must match the loaded checkpoint exactly,
+  # because the state dict is loaded strictly.
+  attention: true
+  deep_supervision: false
 
 hybrid:
+  # 1 = V1/V2/V3 (CBAM on the backbone map, before the fusion)
+  # 2 = decision A (1-D channel attention on the fused vector)
+  architecture_version: 2
   # Whether the classification pipeline consumes U-Net-segmented images.
   use_segmentation: false          # set true after a U-Net checkpoint exists
   unet_checkpoint: null            # path to trained U-Net checkpoint
   # If no checkpoint is available the model refuses to enable segmentation
   # rather than silently using a randomly initialised segmentor.
   require_trained_unet: true
+  # Lesion-focused blending (decision D4).  Every mode keeps the lesion
+  # region as it is and differs only in what replaces the background:
+  #   lesion_focused : background <- per-image mean   (the final default)
+  #   mask           : background <- 0                (historical behaviour)
+  #   mean           : background <- mean of the lesion region itself
+  #   none           : the segmentation is computed but not applied
+  # The four modes are algebraically distinct; `mean` is NOT the identity.
+  segmentation_blend: "lesion_focused"
 
 gradcam:
   target_layer: null               # null -> auto-select last conv before pool

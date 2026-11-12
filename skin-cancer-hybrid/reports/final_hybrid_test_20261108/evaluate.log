@@ -1,0 +1,6 @@
+2026-11-08 15:32:40 | INFO     | skin-cancer-hybrid | audited manifest: F:\Thesis\Skin_Cancer_Thesis\skin-cancer-hybrid\reports\dataset_inspection\master_dataset_manifest_split_v1.1.csv
+2026-11-08 15:32:40 | INFO     | skin-cancer-hybrid | data ready | train=15024 val=3077 test=3118 | classes=['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']
+2026-11-08 15:32:56 | INFO     | skin-cancer-hybrid | loaded checkpoint runs\hybrid_full_20261108\hybrid_20261108-010731\checkpoints\best.pth | classes=['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']
+2026-11-08 15:36:50 | INFO     | skin-cancer-hybrid | evaluated 3118 samples
+2026-11-08 15:36:54 | INFO     | skin-cancer-hybrid | metrics written -> reports\final_hybrid_test_20261108\evaluation_test.json
+2026-11-08 15:36:58 | INFO     | skin-cancer-hybrid | plots written -> reports\final_hybrid_test_20261108
