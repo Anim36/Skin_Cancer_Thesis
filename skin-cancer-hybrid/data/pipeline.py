@@ -35,14 +35,16 @@ from data.dataset_harmonization import (
     harmonise_manifests,
     write_compatibility_report,
 )
+from data.dataset_names import normalise_dataset_name
 from data.deduplication import DedupConfig, DedupResult, find_duplicates
 from data.label_mapping import UNIFIED_CLASSES, UNIFIED_PLUS_SCC_CLASSES
-from data.loaders import LOADERS, DatasetManifest
+from data.loaders import LOADERS, DatasetManifest, resolve_loader_class
 from data.loaders.base import ManifestSchema
 from data.metadata import MetadataConfig, MetadataEncoder
 from data.metadata_join import join_metadata, metadata_presence
 from data.preprocessing import PreprocessConfig
 from data.splitting import SplitConfig, SplitResult, make_splits, resolve_split_file
+from utils.config import resolve_path
 from utils.seeding import get_generator, seed_worker
 
 __all__ = [
@@ -92,6 +94,25 @@ class PreparedData:
         }
 
 
+def _output_path(config: Any, dotted: str, default: str) -> Path:
+    """Resolve an output directory against the configured project root.
+
+    The configured output paths (``paths.reports_dir``, ``paths.splits_dir``,
+    ...) are *relative to the project root*.  Resolving them with a bare
+    ``Path(...)`` would make them relative to the **current working
+    directory** instead, so the same run would write its reports into
+    whichever directory it happened to be started from.  That is what made
+    the test suite overwrite the tracked
+    ``reports/dataset_compatibility_report.json`` with a pytest temporary
+    path.
+
+    An absolute override is honoured unchanged, so a caller can still point
+    the output at a temporary directory.
+    """
+    root = _project_root_from_config(config)
+    return resolve_path(str(config.get(dotted, default)), root)
+
+
 def dataset_roots_from_config(
     config: Any,
     raw_dir: str | Path | None = None,
@@ -111,7 +132,7 @@ def dataset_roots_from_config(
 
 
 def _loader_subdir(name: str) -> str:
-    loader_class = LOADERS[name]
+    loader_class = resolve_loader_class(name)
     return loader_class.default_subdir
 
 
@@ -165,8 +186,19 @@ def prepare_data(
     # -- 1. discover and load --------------------------------------------
     manifests: list[DatasetManifest] = []
     for name in datasets:
-        root = roots.get(name, Path("data/raw") / name)
-        loader = LOADERS[name](root=root, include_scc=include_scc)
+        # The dataset name is resolved through the canonical identifier, so
+        # the manifest's upper-case spelling and the registry's lower-case
+        # spelling select the same loader.
+        canonical = normalise_dataset_name(name)
+        if canonical is None:
+            warnings.append(
+                f"{name}: unknown dataset name - skipped."
+            )
+            continue
+        root = roots.get(canonical, Path("data/raw") / canonical)
+        loader = resolve_loader_class(canonical)(
+            root=root, include_scc=include_scc
+        )
         if not loader.is_available():
             warnings.append(
                 f"{name}: dataset not found at {root} - skipped. "
@@ -212,7 +244,7 @@ def prepare_data(
     split_config = SplitConfig.from_config(config)
     active_datasets = sorted(manifest_frame["dataset"].unique())
     split_file = resolve_split_file(
-        Path(config.get("paths.splits_dir", "data/splits")),
+        _output_path(config, "paths.splits_dir", "data/splits"),
         active_datasets,
         explicit=split_path,
     )
@@ -369,7 +401,7 @@ def prepare_data(
     compatibility_report = None
     if write_reports:
         report = build_compatibility_report(harmonisation, include_scc=include_scc)
-        report_dir = Path(config.get("paths.reports_dir", "reports"))
+        report_dir = _output_path(config, "paths.reports_dir", "reports")
         compatibility_report = write_compatibility_report(report, report_dir)
 
     return PreparedData(

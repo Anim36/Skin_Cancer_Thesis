@@ -99,6 +99,12 @@ def audited_config(tmp_path):
     config = load_config(root / "configs" / "default.yaml", root=root)
     config.set("project.root", str(tmp_path))
     config.root = tmp_path
+    # Load the DataLoader workers in-process: on Windows the ``spawn`` start
+    # method deadlocks when pytest tears the loader down.  The tests only
+    # ever pull a single batch, so the worker processes buy nothing here.
+    config.set("hardware.num_workers", 0)
+    config.set("hardware.persistent_workers", False)
+    config.set("hardware.pin_memory", False)
     return config
 
 

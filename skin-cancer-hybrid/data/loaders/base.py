@@ -398,11 +398,16 @@ class BaseDatasetLoader:
     def _extract_metadata(self, row: Mapping[str, Any]) -> dict[str, Any]:
         """Extract clinical metadata from a row (empty when the dataset has none).
 
-        Metadata is only extracted when the loader is configured to use it.
-        HAM10000, ISIC 2018 and ISIC 2019 redistribute clinical fields in some
-        mirrors, but they are *not* validated clinical annotations comparable
-        to PAD-UFES-20, so they are excluded by default to keep the multimodal
-        comparison controlled.
+        Metadata is only extracted when the loader is configured to use it
+        (``use_metadata``).  The raw-data loaders leave that flag off for
+        HAM10000, ISIC 2018 and ISIC 2019, so that the raw-data path keeps the
+        multimodal comparison controlled.
+
+        This is a property of the *loader* path only.  The audited-manifest
+        path - the one training uses - joins the clinical fields of HAM10000
+        and ISIC 2019 through :mod:`data.metadata_join`; see
+        ``data/metadata.py``'s ``REQUESTED_FIELDS`` for what each dataset
+        actually records.
         """
         if not self.metadata_columns or not self.use_metadata:
             return {}

@@ -24,12 +24,29 @@ def project_root() -> Path:
     return ROOT
 
 
-@pytest.fixture(scope="session")
-def config():
-    """The merged project configuration."""
+@pytest.fixture
+def config(tmp_path):
+    """The merged project configuration, with isolated output directories.
+
+    The output paths (``paths.reports_dir`` and ``paths.splits_dir``) point
+    into the test's own temporary directory.  Without this, ``prepare_data``
+    would write the compatibility report and the split manifest into the
+    project's tracked ``reports/`` and ``data/splits/`` trees, replacing the
+    committed report with one that carries a pytest temporary path.
+    """
     from utils.config import load_config
 
-    return load_config(ROOT / "configs" / "default.yaml", root=ROOT)
+    config = load_config(ROOT / "configs" / "default.yaml", root=ROOT)
+    config.set("paths.reports_dir", str(tmp_path / "reports"))
+    config.set("paths.splits_dir", str(tmp_path / "splits"))
+    # The DataLoader workers are loaded in-process.  On Windows the ``spawn``
+    # start method re-imports the main module in every worker, which
+    # deadlocks when pytest tears the loader down.  The tests only ever pull
+    # a single batch, so the worker processes buy nothing here.
+    config.set("hardware.num_workers", 0)
+    config.set("hardware.persistent_workers", False)
+    config.set("hardware.pin_memory", False)
+    return config
 
 
 @pytest.fixture

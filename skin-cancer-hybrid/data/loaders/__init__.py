@@ -1,5 +1,6 @@
 """Dataset loaders, harmonisation and the manifest pipeline."""
 
+from data.dataset_names import normalise_dataset_name
 from data.loaders.base import (
     BaseDatasetLoader,
     DatasetManifest,
@@ -18,6 +19,25 @@ LOADERS = {
     "pad_ufes20": PADUFES20Loader,
 }
 
+def resolve_loader_class(name: str) -> type[BaseDatasetLoader]:
+    """Return the loader class for a dataset name, regardless of its case.
+
+    The registry is keyed by the canonical, lower-case identifier, but the
+    audited manifest spells its datasets in upper case (``HAM10000``,
+    ``ISIC2019``).  Resolving through
+    :func:`data.dataset_names.normalise_dataset_name` means a caller never
+    has to know which spelling a given source uses.
+
+    An unknown name raises :class:`KeyError`: it is reported, never guessed.
+    """
+    canonical = normalise_dataset_name(name)
+    if canonical is None:
+        raise KeyError(
+            f"Unknown dataset name {name!r}; expected one of {sorted(LOADERS)}."
+        )
+    return LOADERS[canonical]
+
+
 __all__ = [
     "BaseDatasetLoader",
     "DatasetManifest",
@@ -27,4 +47,5 @@ __all__ = [
     "ISIC2019Loader",
     "PADUFES20Loader",
     "LOADERS",
+    "resolve_loader_class",
 ]

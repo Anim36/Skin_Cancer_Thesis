@@ -137,6 +137,13 @@ metadata:
   # to the audited manifest, and both ship real clinical annotations for age,
   # sex and anatomical lesion site.  PAD-UFES-20 is excluded from the
   # manifest by design rule 7 and therefore contributes nothing here.
+  #
+  # NOTE: this list is documentation.  The metadata join is driven by the
+  # source specs in data/metadata_join.py (DEFAULT_SOURCE_SPECS), which name
+  # the annotation file, the id column and the source columns of each
+  # dataset.  The join resolves the dataset identifier case-insensitively
+  # through data/dataset_names.py, so the spelling used here and the
+  # spelling used by the manifest may differ in case.
   source_datasets: ["ham10000", "isic2019"]
   # Source column name -> canonical project field name.  ISIC 2019 names the
   # same clinical concepts differently from HAM10000.  Several source columns

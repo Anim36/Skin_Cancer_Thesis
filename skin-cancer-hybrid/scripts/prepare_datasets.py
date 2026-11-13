@@ -114,7 +114,7 @@ def main() -> int:
             print(row)
 
     # -- leakage audit ------------------------------------------------------
-    report_dir = Path(config.get("paths.reports_dir", "reports"))
+    report_dir = config.path("paths.reports_dir", "reports")
     dedup_config = DedupConfig.from_config(config)
     json_path, md_path = write_leakage_audit(
         manifest,

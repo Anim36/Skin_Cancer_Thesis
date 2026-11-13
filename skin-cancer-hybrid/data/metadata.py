@@ -2,22 +2,28 @@
 
 Source of the metadata
 ======================
-Only **PAD-UFES-20** ships real clinical metadata in this project:
+The two datasets that actually contribute rows to the audited manifest both
+ship real clinical annotations:
 
-* ``age``                - numerical, in years
-* ``sex``                - categorical
-* ``localization``       - categorical (anatomical lesion site)
-* ``skin_cancer_history``- categorical (yes / no)
+* **HAM10000** - ``age`` (numerical, in years), ``sex`` and
+  ``localization`` (anatomical lesion site);
+* **ISIC 2019** - ``age_approx`` (numerical), ``sex`` and
+  ``anatom_site_general`` (anatomical lesion site).
 
-The other three datasets (HAM10000, ISIC 2018, ISIC 2019) ship **no** clinical
-metadata.  The project therefore never *invents* metadata for them: their
-rows carry an explicit "metadata unavailable" flag, and the encoder produces a
-learned missing-metadata embedding for those samples.
+The two raw location vocabularies are kept side by side (``location_ham``
+and ``location_isic``) and are harmonised into ``location_normalized``
+through the validated decision-D8 mapping; see :mod:`data.location`.
+
+The annotation tables live outside the manifest and are joined onto it by
+:mod:`data.metadata_join`.  A dataset that ships no annotation file
+degrades to an explicit "metadata unavailable" state rather than to
+fabricated values, and the encoder produces a learned missing-metadata
+embedding for those samples.
 
 Anti-leakage guarantees
 =======================
 1. The target label is **never** an input feature.  The encoder's input
-   schema is fixed to the four PAD-UFES-20 fields and is validated at fit
+   schema is fixed to the three requested fields and is validated at fit
    time.
 2. All statistics (median, scaling, category vocabularies) are fitted on the
    **training split only** via :meth:`MetadataEncoder.fit`.

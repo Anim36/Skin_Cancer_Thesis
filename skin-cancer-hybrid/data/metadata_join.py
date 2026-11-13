@@ -41,6 +41,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+from data.dataset_names import (
+    build_dataset_name_index,
+    normalise_dataset_name,
+)
 from data.location import (
     MISSING_TOKEN,
     normalise_location,
@@ -53,6 +57,7 @@ __all__ = [
     "MetadataJoinResult",
     "DEFAULT_SOURCE_SPECS",
     "load_metadata_table",
+    "duplicate_metadata_keys",
     "join_metadata",
     "metadata_presence",
     "record_has_metadata",
@@ -156,6 +161,13 @@ def load_metadata_table(
         Maps the image id onto its raw annotation row.  An empty mapping is
         returned when the file does not exist, so a missing source degrades
         the coverage instead of breaking the pipeline.
+
+    Notes
+    -----
+    A duplicated id would silently overwrite the earlier row, because a
+    dict keeps the last value written.  Such a key is therefore reported
+    through :func:`duplicate_metadata_keys` instead of being dropped
+    quietly.
     """
     path = root / spec.metadata_path
     if not path.exists():
@@ -167,6 +179,38 @@ def load_metadata_table(
         if key:
             table[key] = row
     return table
+
+
+def duplicate_metadata_keys(
+    spec: MetadataSourceSpec,
+    root: Path,
+) -> dict[str, int]:
+    """Return the duplicated join keys of one metadata source.
+
+    A duplicated image id would make the join ambiguous: the annotation
+    table is keyed by the id, so the last row would silently win.  The
+    duplicate is *reported* here rather than discarded, and the audit can
+    then state exactly how many rows are affected.
+
+    Returns
+    -------
+    dict
+        Maps each duplicated key onto the number of rows carrying it.  An
+        empty mapping means the source has no duplicate join keys.
+    """
+    path = root / spec.metadata_path
+    if not path.exists():
+        return {}
+
+    rows = _read_rows(path)
+    counts: Counter = Counter(
+        row.get(spec.id_column, "") for row in rows
+    )
+    return {
+        key: count
+        for key, count in counts.items()
+        if key and count > 1
+    }
 
 
 def _clean_age(value: str) -> str:
@@ -255,23 +299,68 @@ def join_metadata(
     original_splits = frame["split"].astype(str).tolist()
     original_ids = frame[id_column].astype(str).tolist()
 
-    tables: dict[str, dict[str, dict[str, str]]] = {}
-    for spec in specs:
-        tables[spec.dataset] = load_metadata_table(spec, root)
-
     records: list[dict[str, Any]] = []
     coverage_counts: Counter = Counter()
     per_dataset: dict[str, Counter] = {}
     raw_location_records: dict[str, list[dict[str, Any]]] = {}
 
+    # -- the dataset-name index --------------------------------------------
+    # The manifest, the loader registry and the configuration do not all
+    # spell a dataset the same way.  The join therefore resolves the
+    # *identifier* through a normalised lookup, while the manifest's own
+    # ``dataset`` column is carried through untouched.
+    #
+    # A spelling that resolves to no known dataset is reported, never
+    # guessed: it can never be silently mapped onto another dataset.
+    manifest_spellings = frame["dataset"].astype(str).tolist()
+    spec_spellings = [spec.dataset for spec in specs]
+
+    resolution = build_dataset_name_index(
+        [*manifest_spellings, *spec_spellings]
+    )
+    unknown_datasets = list(resolution.unknown)
+
+    # -- the duplicate join keys of every source --------------------------
+    # They are counted here so that the coverage report can state whether
+    # the join key is unique, instead of the reader having to trust it.
+    duplicate_keys: dict[str, dict[str, int]] = {}
+    for spec in specs:
+        duplicates = duplicate_metadata_keys(spec, root)
+        if duplicates:
+            duplicate_keys[spec.dataset] = duplicates
+
+    # The source table is looked up by the *canonical* key, so a manifest
+    # row and a source spec only have to agree on the canonical identifier.
+    tables_by_canonical: dict[str, dict[str, dict[str, str]]] = {}
+    spec_by_canonical: dict[str, MetadataSourceSpec] = {}
+    for spec in specs:
+        canonical = normalise_dataset_name(spec.dataset)
+        if canonical is None:
+            # A spec whose dataset is unknown to the registry cannot be
+            # matched at all; it is reported through ``unknown_datasets``.
+            continue
+        if canonical in spec_by_canonical:
+            # Two specs that resolve to the same dataset would make the
+            # lookup ambiguous.  This is a configuration error, not a data
+            # condition, so it is raised rather than silently resolved.
+            raise ValueError(
+                f"Two metadata source specs resolve to the same dataset "
+                f"({canonical!r}): {spec_by_canonical[canonical].dataset!r} and "
+                f"{spec.dataset!r}.  The join key would be ambiguous."
+            )
+        spec_by_canonical[canonical] = spec
+        tables_by_canonical[canonical] = load_metadata_table(spec, root)
+
     # ``itertuples`` renames columns that are not valid Python identifiers,
     # so the rows are read through ``iterrows`` instead.
+    unmatched_dataset_counts: Counter = Counter()
     for _, row in frame.iterrows():
         dataset = str(row.get("dataset", ""))
         image_id = str(row.get(id_column, ""))
 
-        spec = next((s for s in specs if s.dataset == dataset), None)
-        table = tables.get(dataset, {})
+        canonical = normalise_dataset_name(dataset)
+        spec = spec_by_canonical.get(canonical) if canonical else None
+        table = tables_by_canonical.get(canonical, {}) if canonical else {}
         raw = table.get(image_id) if spec is not None else None
 
         record: dict[str, Any] = {}
@@ -284,6 +373,7 @@ def join_metadata(
             record["location_normalized"] = MISSING_TOKEN
             record["metadata_source"] = "<NONE>"
             coverage_counts["no_source_row"] += 1
+            unmatched_dataset_counts[dataset] += 1
         else:
             record["age"] = _clean_age(raw.get(spec.age_column or "", ""))
             record["sex"] = _clean_sex(raw.get(spec.sex_column or "", ""))
@@ -300,16 +390,21 @@ def join_metadata(
                 else MISSING_TOKEN
             )
 
+            # The location harmonisation is driven by the *canonical*
+            # dataset identifier, so the two source vocabularies are never
+            # mixed up by a spelling difference.
             if raw_location:
-                normalised = normalise_location(raw_location, dataset)
+                normalised = normalise_location(raw_location, canonical)
             else:
                 normalised = MISSING_TOKEN
             record["location_normalized"] = normalised
+            # The provenance records the manifest's own spelling, so the
+            # original value is never lost.
             record["metadata_source"] = dataset
 
             coverage_counts["matched"] += 1
             per_dataset.setdefault(dataset, Counter())["matched"] += 1
-            raw_location_records.setdefault(dataset, []).append(
+            raw_location_records.setdefault(canonical, []).append(
                 {spec.location_column or "location": raw_location}
             )
 
@@ -351,6 +446,23 @@ def join_metadata(
         "per_dataset": {
             name: dict(counts) for name, counts in per_dataset.items()
         },
+        # -- the dataset-name resolution ----------------------------------
+        # The manifest's own spellings are reported verbatim, together with
+        # the canonical identifier they resolve to.  An unknown spelling is
+        # listed separately and is never mapped onto another dataset.
+        "dataset_names": {
+            "manifest_spellings": sorted(set(manifest_spellings)),
+            "canonical": {
+                spelling: canonical
+                for spelling, canonical in sorted(resolution.canonical.items())
+            },
+            "unknown_datasets": unknown_datasets,
+            "unmatched_by_dataset": dict(unmatched_dataset_counts),
+        },
+        # -- the duplicate join keys ---------------------------------------
+        # A duplicated id would make the join ambiguous, because the
+        # annotation table is keyed by the id and the last row would win.
+        "duplicate_join_keys": duplicate_keys,
     }
 
     # -- the six requested fields -------------------------------------------
@@ -389,6 +501,26 @@ def join_metadata(
             "matching clinical annotation row."
         )
 
+    # -- the unknown dataset spellings -------------------------------------
+    # A dataset name that resolves to no known dataset can never be joined.
+    # It is reported explicitly, because "no metadata row" and "unknown
+    # dataset" are different problems with different fixes.
+    if unknown_datasets:
+        warnings.append(
+            f"{len(unknown_datasets)} unknown dataset name(s) in the manifest "
+            f"or in the source specs: {unknown_datasets}.  They resolve to no "
+            "known dataset and were not joined."
+        )
+
+    # -- the duplicate join keys -------------------------------------------
+    if duplicate_keys:
+        for dataset, duplicates in sorted(duplicate_keys.items()):
+            warnings.append(
+                f"{dataset} metadata source has {len(duplicates)} duplicated "
+                f"image id(s) covering {sum(duplicates.values())} row(s).  The "
+                "join key is not unique for those ids."
+            )
+
     # -- the location mapping summary --------------------------------------
     # The three requested fields that no dataset in the manifest records are
     for spec in REQUESTED_FIELDS:
@@ -399,11 +531,14 @@ def join_metadata(
             )
     location_summaries: dict[str, Any] = {}
     for spec in specs:
-        rows = raw_location_records.get(spec.dataset)
+        canonical = normalise_dataset_name(spec.dataset)
+        if canonical is None:
+            continue
+        rows = raw_location_records.get(canonical)
         if not rows:
             continue
         location_summaries[spec.dataset] = summarise_mapping(
-            rows, spec.dataset.lower(), spec.location_column or ""
+            rows, canonical, spec.location_column or ""
         )
     coverage["location_mapping"] = location_summaries
 

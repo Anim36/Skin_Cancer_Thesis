@@ -51,7 +51,7 @@ def main() -> int:
     if args.data_dir:
         config.set("paths.raw_dir", args.data_dir)
 
-    splits_dir = Path(config.get("paths.splits_dir", "data/splits"))
+    splits_dir = config.path("paths.splits_dir", "data/splits")
     if args.split_file:
         split_path = Path(args.split_file)
     else:

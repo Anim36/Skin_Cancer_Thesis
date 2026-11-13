@@ -228,7 +228,7 @@ def main() -> int:
         report["datasets"][name] = dataset_report
 
     # -- manifest validation -------------------------------------------------
-    splits_dir = Path(config.get("paths.splits_dir", "data/splits"))
+    splits_dir = config.path("paths.splits_dir", "data/splits")
     candidates = sorted(splits_dir.glob("split_manifest*.csv"))
     split_path = (
         max(candidates, key=lambda p: p.stat().st_mtime) if candidates
@@ -248,7 +248,7 @@ def main() -> int:
         print("  not prepared yet - run scripts/prepare_datasets.py")
 
     # -- write the report ----------------------------------------------------
-    report_dir = Path(config.get("paths.reports_dir", "reports"))
+    report_dir = config.path("paths.reports_dir", "reports")
     report_dir.mkdir(parents=True, exist_ok=True)
     report_path = report_dir / "dataset_validation_report.json"
     with report_path.open("w", encoding="utf-8") as handle:

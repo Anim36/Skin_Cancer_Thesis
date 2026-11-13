@@ -38,11 +38,19 @@ __all__ = ["HAM10000Loader"]
 
 
 #: File name patterns searched for the HAM10000 metadata table.
+#:
+#: The archive that ships ``HAM10000_metadata`` - with **no** file extension -
+#: is the same file the metadata join already reads (see
+#: ``data/metadata_join.py``'s ``DEFAULT_SOURCE_SPECS``).  The extension-less
+#: names are therefore searched as well, so that the loader and the join agree
+#: on which file holds the annotations.
 _METADATA_PATTERNS = (
     "metadata.csv",
     "HAM10000_metadata.csv",
     "ham10000_metadata.csv",
     "*metadata*.csv",
+    "HAM10000_metadata",
+    "ham10000_metadata",
 )
 
 #: Directory patterns searched for the HAM10000 images.
@@ -90,7 +98,7 @@ class HAM10000Loader(BaseDatasetLoader):
                 matches.sort(key=lambda p: (len(p.parts), str(p)))
                 return matches[0]
         raise FileNotFoundError(
-            f"{self.name}: no metadata CSV found under {self.root}. Expected one "
+            f"{self.name}: no metadata table found under {self.root}. Expected one "
             "of: " + ", ".join(_METADATA_PATTERNS)
         )
 
@@ -216,9 +224,10 @@ class HAM10000Loader(BaseDatasetLoader):
             )
         if "age" in frame.columns:
             notes.append(
-                "NOTE: HAM10000 age/sex/localization are present in some "
-                "redistributions but are NOT used as metadata features by "
-                "default - only PAD-UFES-20 metadata is used, to keep the "
-                "multimodal comparison controlled."
+                "NOTE: HAM10000 ships the clinical fields age/sex/localization, "
+                "but the raw-data loader does not register them as metadata "
+                "features by default, so that the multimodal comparison stays "
+                "controlled. The audited-manifest training path joins the same "
+                "fields through data/metadata_join.py."
             )
         return notes
