@@ -64,20 +64,42 @@ def _baseline() -> dict:
     return json.loads(BASELINE.read_text(encoding="utf-8"))
 
 
+def _legacy_checkpoints() -> list[Path]:
+    """The classifier checkpoints that the Phase 1 baseline recorded.
+
+    The legacy checks must only look at the checkpoints that already existed
+    when the baseline was taken.  The decision-A runs (``hybrid_20261113-*``
+    and ``hybrid_20261114-*``) are newer and use a *different* architecture
+    (1-D attention after the fusion, EfficientNetV2-L), so asserting that
+    every checkpoint is a pre-fusion CBAM / -S model would fail on them by
+    design rather than by defect.
+    """
+    recorded = _baseline()["checkpoints"]
+
+    legacy = []
+    for path in _checkpoints():
+        key = str(path.relative_to(ROOT)).replace("\\", "/")
+        if key in recorded:
+            legacy.append(path)
+    return sorted(legacy)
+
+
 class TestTheTwelveCheckpointsAreIntact:
-    def test_there_are_exactly_twelve_checkpoints(self):
-        assert len(_checkpoints()) == 12, len(_checkpoints())
+    def test_there_are_exactly_twelve_legacy_checkpoints(self):
+        """The twelve baseline checkpoints must still be present.
+
+        Newer runs may add checkpoints; what must not happen is that one of
+        the original twelve disappears.
+        """
+        assert len(_legacy_checkpoints()) == 12, len(_legacy_checkpoints())
 
     def test_no_checkpoint_changed_since_the_baseline(self):
         baseline = _baseline()
         recorded = baseline["checkpoints"]
 
         changed = []
-        for path in _checkpoints():
+        for path in _legacy_checkpoints():
             key = str(path.relative_to(ROOT)).replace("\\", "/")
-            if key not in recorded:
-                changed.append(f"{key} (new)")
-                continue
             if _sha256_of(path) != recorded[key]["sha256"]:
                 changed.append(key)
 
@@ -139,7 +161,7 @@ class TestTheLegacyArchitectureIsPreserved:
     def test_the_hybrid_checkpoints_rebuild_the_legacy_graph(self):
         """The old checkpoints must not be rebuilt with the new graph."""
         rebuilt = 0
-        for path in _checkpoints():
+        for path in _legacy_checkpoints():
             payload = torch.load(path, map_location="cpu", weights_only=False)
             stored = payload.get("model_config") or {}
             if stored.get("kind") == "baseline":
@@ -157,7 +179,7 @@ class TestTheLegacyArchitectureIsPreserved:
 
     def test_the_baseline_checkpoints_rebuild_the_baseline_model(self):
         rebuilt = 0
-        for path in _checkpoints():
+        for path in _legacy_checkpoints():
             payload = torch.load(path, map_location="cpu", weights_only=False)
             stored = payload.get("model_config") or {}
             if stored.get("kind") != "baseline":
@@ -171,12 +193,39 @@ class TestTheLegacyArchitectureIsPreserved:
 
     def test_the_backbone_of_the_old_checkpoints_is_still_the_s_variant(self):
         """The old checkpoints are -S models and stay loadable."""
-        for path in _checkpoints():
+        for path in _legacy_checkpoints():
             payload = torch.load(path, map_location="cpu", weights_only=False)
             stored = payload.get("model_config") or {}
             if stored.get("kind") == "baseline":
                 continue
             assert stored["backbone_name"] == "tf_efficientnetv2_s", path.name
+
+    def test_the_decision_a_checkpoints_use_the_new_architecture(self):
+        """The newer runs must use the decision-A architecture.
+
+        This is the counterpart of the legacy check: the newer
+        decision-A checkpoints keep the 1-D attention after the fusion and
+        the EfficientNetV2-L backbone, and they must NOT be rebuilt with
+        the legacy pre-fusion graph.
+        """
+        seen = 0
+        for path in _checkpoints():
+            payload = torch.load(path, map_location="cpu", weights_only=False)
+            stored = payload.get("model_config") or {}
+            if stored.get("kind") == "baseline":
+                continue
+            if int(stored.get("architecture_version", 1)) != 2:
+                continue
+
+            model, *_rest = build_model_from_checkpoint_payload(payload)
+
+            assert model.attention_apply_on == "fused_vector", path.name
+            assert model.attention_after_fusion is True, path.name
+            assert model.config.architecture_version == 2, path.name
+            assert stored["backbone_name"] == "tf_efficientnetv2_l.in1k", path.name
+            seen += 1
+
+        assert seen > 0, "no decision-A checkpoint was found"
 
 
 class TestTheArtifactDigests:

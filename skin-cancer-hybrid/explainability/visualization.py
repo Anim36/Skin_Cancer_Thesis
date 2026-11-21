@@ -114,11 +114,18 @@ def save_gradcam_figure(
     class_name: str,
     confidence: float,
     extra_text: str = "",
+    target_class_name: str | None = None,
 ) -> Path:
     """Save a three-panel figure: original, heatmap and overlay.
 
     The figure includes the predicted class and the confidence so that the
     explanation is self-contained.
+
+    ``target_class_name`` names the class the heatmap was actually computed
+    for.  It is shown explicitly because the target class and the predicted
+    class differ whenever a true-class explanation is requested for an
+    incorrect prediction: labelling such a figure with the predicted class
+    only would misstate what the heatmap shows.
     """
     import matplotlib.pyplot as plt
 
@@ -139,6 +146,8 @@ def save_gradcam_figure(
         axis.grid(False)
 
     subtitle = f"predicted: {class_name}  |  confidence: {confidence:.3f}"
+    if target_class_name:
+        subtitle = f"Grad-CAM target: {target_class_name}  |  {subtitle}"
     if extra_text:
         subtitle = f"{subtitle}\n{extra_text}"
     figure.suptitle(subtitle, fontsize=12)

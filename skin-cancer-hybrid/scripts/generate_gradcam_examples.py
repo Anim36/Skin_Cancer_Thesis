@@ -22,6 +22,7 @@ The output directory is::
     reports/gradcam_examples/<checkpoint stem>/
         correct/<class>/<sample_id>.png
         incorrect/<true_class>/<sample_id>.png
+        incorrect/<true_class>/<sample_id>__target-true.png
         index.json
 
 The ``index.json`` records, for every example, the true class, the predicted
@@ -31,12 +32,27 @@ qualitative analysis.
 
 Scientific notes
 ================
-* The heatmap is computed for the **predicted** class by default, and for the
-  **true** class on incorrect predictions (where the two differ), so the
-  figure shows what the model *relied on* rather than only what it *said*.
+* The heatmap is computed for the **predicted** class on a correct
+  prediction.  On an **incorrect** prediction **two** heatmaps are produced
+  and both are clearly labelled:
+
+  - the *predicted-class* heatmap, which shows what the model actually
+    relied on when it made the mistake, and
+  - the *true-class* heatmap, which shows what the model would have had to
+    look at in order to produce the correct answer.
+
+  Reporting only the predicted-class heatmap would hide the contrast that
+  makes the failure interpretable, and labelling a true-class heatmap with
+  the predicted class would misstate what the figure shows.
+* The metadata presence flag is the explicit one computed from the raw
+  clinical record, exactly as during training.  Letting the encoder infer
+  it from the encoded vector is **not** equivalent.
+* The segmentation branch is exercised through the model's own forward
+  pass, so the heatmap explains the image the model actually received.
 * This script only **reads** the checkpoint; it never writes to it.
-* Running it on the exposed V1/V2/V3 test split is possible, but those
-  results are *exposed development results* and must be labelled as such.
+* The examples are selected from the **validation** split by default.  The
+  test split is never used to pick visually appealing examples, because
+  that would turn the test set into a tuning set.
 """
 
 from __future__ import annotations
@@ -44,6 +60,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +88,7 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--config",
-        default="configs/dataset_v3.yaml",
+        default="configs/default.yaml",
         help="Configuration file used for the run.",
     )
     parser.add_argument(
@@ -93,6 +110,15 @@ def _parse_args() -> argparse.Namespace:
         help="How many incorrect predictions to visualise.",
     )
     parser.add_argument(
+        "--per-class",
+        type=int,
+        default=1,
+        help=(
+            "How many examples of EACH class to visualise where samples are "
+            "available.  0 disables the per-class quota."
+        ),
+    )
+    parser.add_argument(
         "--max-samples",
         type=int,
         default=600,
@@ -111,13 +137,120 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _select_examples(
+    records: list[dict[str, Any]],
+    limit: int,
+    per_class: int,
+    class_names: list[str],
+) -> list[dict[str, Any]]:
+    """Pick the examples, spreading them over the available classes.
+
+    The selection is deterministic and class-balanced: the examples are
+    grouped by their true class and taken round-robin, so a single dominant
+    class cannot crowd the figure set.  No visual criterion is used - the
+    choice depends only on the class label and the sample order, never on
+    how attractive the heatmap looks.
+    """
+
+    if limit <= 0:
+        return []
+
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        grouped[record["true_class"]].append(record)
+
+    if per_class > 0:
+        selected: list[dict[str, Any]] = []
+        for name in class_names:
+            bucket = grouped.get(name, [])
+            # Round-robin over the source datasets so that a single
+            # dataset cannot dominate the figure set.  The manifest is
+            # ordered by dataset, so taking the first N of a class would
+            # otherwise always return the same dataset.
+            by_dataset: dict[str, list[dict[str, Any]]] = defaultdict(list)
+            for record in bucket:
+                by_dataset[str(record.get("dataset", ""))].append(record)
+
+            taken = 0
+            depth = 0
+            while taken < per_class and any(
+                len(items) > depth for items in by_dataset.values()
+            ):
+                for dataset_name in sorted(by_dataset):
+                    items = by_dataset[dataset_name]
+                    if depth < len(items) and taken < per_class:
+                        selected.append(items[depth])
+                        taken += 1
+                depth += 1
+        if selected:
+            return selected[:limit] if limit < len(selected) else selected
+
+    # Fall back to a plain round-robin over the classes.
+    selected = []
+    order = sorted(grouped)
+    depth = 0
+    while len(selected) < limit:
+        added = False
+        for name in order:
+            bucket = grouped[name]
+            if depth < len(bucket):
+                selected.append(bucket[depth])
+                added = True
+                if len(selected) >= limit:
+                    break
+        if not added:
+            break
+        depth += 1
+    return selected
+
+
+def _diverse(
+    records: list[dict[str, Any]],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Take the most confident ``limit`` records, spread over the datasets.
+
+    The manifest is ordered by dataset, so taking the first N records would
+    always return the same collection.  The examples are therefore taken
+    round-robin over the datasets, and within a dataset the most confident
+    examples come first, so a misclassification that the model was sure
+    about is preferred over a borderline one.
+    """
+
+    if limit <= 0:
+        return []
+
+    by_dataset: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        by_dataset[str(record.get("dataset", ""))].append(record)
+
+    for items in by_dataset.values():
+        items.sort(key=lambda item: -float(item.get("confidence", 0.0)))
+
+    selected: list[dict[str, Any]] = []
+    depth = 0
+    while len(selected) < limit:
+        added = False
+        for dataset_name in sorted(by_dataset):
+            items = by_dataset[dataset_name]
+            if depth < len(items):
+                selected.append(items[depth])
+                added = True
+                if len(selected) >= limit:
+                    break
+        if not added:
+            break
+        depth += 1
+    return selected
+
+
 def main() -> int:
     args = _parse_args()
 
     from utils.config import load_config
     from evaluation.evaluate import load_model
 
-    config = load_config(args.config)
+    config = load_config(args.config, root=ROOT)
     checkpoint_path = Path(args.checkpoint)
     if not checkpoint_path.exists():
         print(f"ERROR: checkpoint not found: {checkpoint_path}")
@@ -126,8 +259,6 @@ def main() -> int:
     device = torch.device(
         "cuda" if (args.device == "auto" and torch.cuda.is_available()) else args.device
     )
-    if device.type == "cpu" and args.device == "auto":
-        device = torch.device("cpu")
 
     print("=" * 78)
     print("GRAD-CAM EXAMPLE GENERATION")
@@ -136,18 +267,31 @@ def main() -> int:
     print(f"  split      : {args.split}")
     print(f"  device     : {device}")
 
+    # The metadata dimension and the architecture come from the checkpoint
+    # itself.  ``metadata_dim=0`` is only a fallback for a checkpoint that
+    # carries no metadata dimension; passing it unconditionally would
+    # disable the metadata branch of a multimodal model.
+    import torch as _torch
+
+    saved_metadata_dim = int(
+        _torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        .get("metadata_dim", 0)
+    )
     model, payload, class_names, num_classes, metadata_dim = load_model(
         checkpoint_path,
         config,
         num_classes=len(UNIFIED_CLASSES),
-        metadata_dim=0,
+        metadata_dim=saved_metadata_dim,
     )
     model.to(device)
     model.eval()
 
     class_names = list(class_names or UNIFIED_CLASSES)
     print(f"  classes    : {class_names}")
-    print(f"  metadata   : {'enabled' if metadata_dim > 0 else 'disabled'}")
+    print(f"  metadata   : {'enabled' if metadata_dim > 0 else 'disabled'} "
+          f"(dim={metadata_dim})")
+    print(f"  segmentation: "
+          f"{'enabled' if getattr(model, 'segmenter', None) is not None else 'disabled'}")
 
     # -- data ----------------------------------------------------------
     from data.datasets import SkinCancerDataset, collate_batch
@@ -175,9 +319,6 @@ def main() -> int:
         train=False,
         metadata_encoder=prepared.metadata_encoder,
     )
-    loader = torch.utils.data.DataLoader(
-        dataset, batch_size=16, shuffle=False, collate_fn=collate_batch
-    )
 
     # -- predict -------------------------------------------------------
     explainer = GradCAM(model)
@@ -186,27 +327,30 @@ def main() -> int:
     incorrect: list[dict[str, Any]] = []
 
     with torch.no_grad():
-        for batch in loader:
-            images = batch["image"].to(device)
-            labels = batch["label"].to(device)
-            metadata = batch.get("metadata")
-            has_metadata = batch.get("has_metadata")
-            if metadata is not None:
-                metadata = metadata.to(device)
-            if has_metadata is not None:
-                has_metadata = has_metadata.to(device)
+        for start in range(0, len(dataset), 16):
+            samples = [dataset[i] for i in range(start, min(start + 16, len(dataset)))]
+            images = torch.stack([s["image"] for s in samples]).to(device)
+            labels = torch.stack([s["label"] for s in samples]).to(device)
+
+            metadata = None
+            has_metadata = None
+            if prepared.metadata_encoder is not None:
+                metadata = torch.stack([s["metadata"] for s in samples]).to(device)
+                has_metadata = torch.stack(
+                    [s["has_metadata"] for s in samples]
+                ).to(device).reshape(-1)
 
             logits = model(images, metadata, has_metadata)
             probabilities = torch.softmax(logits, dim=1)
             predictions = probabilities.argmax(dim=1)
 
-            for index in range(images.shape[0]):
-                true_index = int(labels[index].item())
-                predicted_index = int(predictions[index].item())
+            for position in range(images.shape[0]):
+                true_index = int(labels[position].item())
+                predicted_index = int(predictions[position].item())
                 record = {
-                    "index": len(correct) + len(incorrect),
-                    "sample_id": str(batch["sample_id"][index]),
-                    "dataset": str(batch["dataset"][index]),
+                    "index": start + position,
+                    "sample_id": str(samples[position].get("sample_id", "")),
+                    "dataset": str(samples[position].get("dataset", "")),
                     "true_index": true_index,
                     "predicted_index": predicted_index,
                     "true_class": class_names[true_index]
@@ -215,7 +359,7 @@ def main() -> int:
                     "predicted_class": class_names[predicted_index]
                     if predicted_index < len(class_names)
                     else str(predicted_index),
-                    "confidence": float(probabilities[index, predicted_index].item()),
+                    "confidence": float(probabilities[position, predicted_index].item()),
                 }
                 if true_index == predicted_index:
                     correct.append(record)
@@ -231,41 +375,56 @@ def main() -> int:
         return 1
 
     # -- visualise -----------------------------------------------------
-    out_root = Path(args.out_dir) / checkpoint_path.parent.parent.name
+    # The output directory is resolved against the project root so that the
+    # figures always land in the same place, whatever the working
+    # directory is.
+    out_root = Path(args.out_dir)
+    if not out_root.is_absolute():
+        out_root = ROOT / out_root
+    out_root = out_root / checkpoint_path.parent.parent.name
     out_root.mkdir(parents=True, exist_ok=True)
 
     index_entries: list[dict[str, Any]] = []
 
-    def _render(records: list[dict[str, Any]], kind: str, count: int) -> None:
-        selected = records[:count]
-        if not selected:
+    def _render(records: list[dict[str, Any]], kind: str) -> None:
+        if not records:
             return
-        images = torch.stack([dataset[r["index"]]["image"] for r in selected]).to(device)
+        samples = [dataset[r["index"]] for r in records]
+        images = torch.stack([s["image"] for s in samples]).to(device)
+
         metadata = None
         has_metadata = None
         if prepared.metadata_encoder is not None:
-            metadata = torch.stack(
-                [dataset[r["index"]]["metadata"] for r in selected]
-            ).to(device)
+            metadata = torch.stack([s["metadata"] for s in samples]).to(device)
             has_metadata = torch.stack(
-                [dataset[r["index"]]["has_metadata"] for r in selected]
-            ).to(device)
+                [s["has_metadata"] for s in samples]
+            ).to(device).reshape(-1)
 
-        # The heatmap targets the predicted class; on an incorrect
-        # prediction the TRUE class is used as well, so the figure shows
-        # what the model relied on versus what it should have relied on.
-        target_classes = [r["predicted_index"] for r in selected]
-        heatmaps, overlays, probabilities = explainer(
-            images, metadata, has_metadata, target_classes=target_classes
-        )
-
-        for position, record in enumerate(selected):
-            original = (
-                dataset[record["index"]]["image"].permute(1, 2, 0).cpu().numpy()
+        def _explain(targets: list[int]):
+            return explainer(
+                images, metadata, has_metadata, target_classes=targets
             )
+
+        # The predicted-class heatmap is produced for every example.
+        target_classes = [r["predicted_index"] for r in records]
+        heatmaps, overlays, probabilities = _explain(target_classes)
+
+        # For an incorrect prediction the TRUE class is explained as well,
+        # so the figure set shows what the model relied on *and* what it
+        # should have relied on.
+        if kind == "incorrect":
+            true_heatmaps, true_overlays, true_probabilities = _explain(
+                [r["true_index"] for r in records]
+            )
+        else:
+            true_heatmaps = true_overlays = true_probabilities = None
+
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+        for position, record in enumerate(records):
+            original = samples[position]["image"].permute(1, 2, 0).cpu().numpy()
             # Undo the ImageNet normalisation for display.
-            mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-            std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
             display = np.clip(original * std + mean, 0.0, 1.0)
 
             confidence = float(probabilities[position, record["predicted_index"]].item())
@@ -274,12 +433,14 @@ def main() -> int:
                 f"{record['predicted_class']}  |  confidence: {confidence:.3f}"
             )
 
-            folder = out_root / kind
-            if kind == "incorrect":
-                folder = folder / record["true_class"]
+            # Both kinds are grouped by the TRUE class, so the figure set
+            # shows how each true class is handled.
+            folder = out_root / kind / record["true_class"]
             folder.mkdir(parents=True, exist_ok=True)
 
-            destination = folder / f"{record['sample_id'].replace(':', '_')}.png"
+            stem = record["sample_id"].replace(":", "_")
+
+            destination = folder / f"{stem}.png"
             save_gradcam_figure(
                 display,
                 heatmaps[position],
@@ -288,6 +449,7 @@ def main() -> int:
                 class_name=record["predicted_class"],
                 confidence=confidence,
                 extra_text=extra,
+                target_class_name=record["predicted_class"],
             )
 
             entry = dict(record)
@@ -296,13 +458,75 @@ def main() -> int:
                     "kind": kind,
                     "target_class": record["predicted_index"],
                     "target_class_name": record["predicted_class"],
+                    "target_class_role": "predicted",
                     "figure": str(destination.relative_to(ROOT)).replace("\\", "/"),
                 }
             )
             index_entries.append(entry)
 
-    _render(correct, "correct", args.n_correct)
-    _render(incorrect, "incorrect", args.n_incorrect)
+            if kind == "incorrect" and true_heatmaps is not None:
+                true_destination = folder / f"{stem}__target-true.png"
+                true_confidence = float(
+                    true_probabilities[position, record["true_index"]].item()
+                )
+                save_gradcam_figure(
+                    display,
+                    true_heatmaps[position],
+                    true_overlays[position],
+                    true_destination,
+                    class_name=record["predicted_class"],
+                    confidence=confidence,
+                    extra_text=(
+                        f"true: {record['true_class']}  |  predicted: "
+                        f"{record['predicted_class']}  |  confidence: "
+                        f"{confidence:.3f}  |  true-class score: "
+                        f"{true_confidence:.3f}"
+                    ),
+                    target_class_name=record["true_class"],
+                )
+
+                true_entry = dict(record)
+                true_entry.update(
+                    {
+                        "kind": kind,
+                        "target_class": record["true_index"],
+                        "target_class_name": record["true_class"],
+                        "target_class_role": "true",
+                        "confidence": confidence,
+                        "target_class_confidence": true_confidence,
+                        "figure": str(true_destination.relative_to(ROOT)).replace(
+                            "\\", "/"
+                        ),
+                    }
+                )
+                index_entries.append(true_entry)
+
+    # The first pass takes the most confident examples of each kind, spread
+    # over the source datasets so that the figure set is not dominated by a
+    # single collection.
+    _render(_diverse(correct, args.n_correct), "correct")
+    _render(_diverse(incorrect, args.n_incorrect), "incorrect")
+
+    # A per-class quota so that every class with samples is represented.
+    if args.per_class > 0:
+        for kind, source in (("correct", correct), ("incorrect", incorrect)):
+            selected = _select_examples(
+                source,
+                args.per_class * len(class_names),
+                args.per_class,
+                class_names,
+            )
+            already = {
+                entry["sample_id"]
+                for entry in index_entries
+                if entry["kind"] == kind and entry["target_class_role"] == "predicted"
+            }
+            fresh = [
+                record for record in selected if record["sample_id"] not in already
+            ]
+            if fresh:
+                _render(fresh, kind)
+
     explainer.remove_hooks()
 
     index_path = out_root / "index.json"
@@ -312,16 +536,18 @@ def main() -> int:
                 "checkpoint": str(checkpoint_path),
                 "split": split_key,
                 "class_names": class_names,
+                "metadata_dim": metadata_dim,
                 "explanation": (
-                    "Grad-CAM heatmaps for the Pre-Defence architecture. "
-                    "The target class is the predicted class; for incorrect "
-                    "predictions the true class is additionally available in "
-                    "the 'true_index' field."
+                    "Grad-CAM heatmaps for the decision-A hybrid architecture. "
+                    "On a correct prediction the target class is the predicted "
+                    "class. On an incorrect prediction BOTH the predicted-class "
+                    "and the true-class heatmaps are produced and labelled, "
+                    "so the figure shows what the model relied on and what it "
+                    "should have relied on."
                 ),
-                "exposed_split_notice": (
-                    "The V1/V2/V3 test split has already been exposed and "
-                    "must be reported as a development result, not as an "
-                    "independent final test result."
+                "split_notice": (
+                    f"These examples were selected from the '{split_key}' "
+                    "split. The test split is never used to select examples."
                 ),
                 "examples": index_entries,
             },

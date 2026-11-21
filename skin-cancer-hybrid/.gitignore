@@ -132,3 +132,10 @@ Thumbs.db
 configs/local.yaml
 *.local.yaml
 .env
+
+# E1/E2 experiment training outputs
+/runs_e1/
+/runs_e2/
+
+# Serialized model artifacts
+*.pkl

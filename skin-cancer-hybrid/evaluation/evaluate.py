@@ -106,8 +106,21 @@ def predict(
         else:
             metadata = None
 
+        # The metadata-presence flag MUST be the explicit one that the
+        # dataset computed from the raw clinical record, exactly as the
+        # trainer supplied it during training.  Passing ``None`` makes the
+        # metadata encoder infer the flag from the encoded vector, which is
+        # not equivalent: the encoder's "no metadata" vector is not
+        # all-zero (it carries the missing indicators), and a z-scored age
+        # can be negative, so the inferred flag disagrees with the trained
+        # one for a non-trivial number of samples.  The learned
+        # missing-metadata embedding is then applied to the wrong samples.
+        has_metadata = batch.get("has_metadata")
+        if has_metadata is not None:
+            has_metadata = has_metadata.to(device, non_blocking=True).reshape(-1)
+
         with autocast_context(device, use_amp, "float16"):
-            logits = model(images, metadata, None)
+            logits = model(images, metadata, has_metadata)
             probabilities = torch.softmax(logits.float(), dim=1)
 
         predictions = probabilities.argmax(dim=1)
@@ -333,6 +346,26 @@ def main() -> int:
         json.dump(report, handle, indent=2, default=str)
     logger.info("metrics written -> %s", json_path)
 
+    # The per-sample predictions are persisted so that every figure can be
+    # rebuilt from the saved result without re-running the model.  The test
+    # split is evaluated exactly once, so a figure must never require a
+    # second pass over it.
+    predictions_path = output_dir / f"predictions_{args.split}.json"
+    with predictions_path.open("w", encoding="utf-8") as handle:
+        json.dump(
+            {
+                "split": args.split,
+                "checkpoint": str(checkpoint_path),
+                "labels": results["labels"].tolist(),
+                "predictions": results["predictions"].tolist(),
+                "probabilities": results["probabilities"].tolist(),
+                "sample_ids": list(results["sample_ids"]),
+                "datasets": list(results["datasets"]),
+            },
+            handle,
+        )
+    logger.info("per-sample predictions written -> %s", predictions_path)
+
     write_dataset_report(
         report,
         output_dir,
@@ -350,6 +383,19 @@ def main() -> int:
                 output_dir,
                 stem=f"curves_{args.split}",
             )
+            # The reliability diagram: a screening tool must state how
+            # trustworthy its confidences are, not only how well it ranks.
+            from evaluation.roc_analysis import save_calibration_plot
+
+            calibration_path, calibration = save_calibration_plot(
+                results["labels"],
+                results["probabilities"],
+                output_dir,
+                stem=f"calibration_{args.split}",
+            )
+            metrics["calibration"] = calibration
+            logger.info("calibration plot written -> %s", calibration_path)
+
             from explainability.visualization import (
                 save_confusion_matrix_plot,
                 save_per_class_plot,

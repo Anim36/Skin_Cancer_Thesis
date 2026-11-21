@@ -72,14 +72,34 @@ def expected_calibration_error(
     return float(ece)
 
 
+def _multiclass_brier_score(
+    y_true: np.ndarray,
+    probabilities: np.ndarray,
+) -> float:
+    """Return the multiclass Brier score.
+
+    ``sklearn.metrics.brier_score_loss`` only supports the binary case and
+    raises for a multiclass target, so the multiclass definition is used
+    here: the mean squared error between the predicted probability vector
+    and the one-hot encoding of the true class, averaged over the classes.
+
+    The result is in [0, 2] - 0 for a perfect forecast and 2 for a
+    completely wrong, completely confident one.
+    """
+    true = np.asarray(y_true).astype(int)
+    scores = np.asarray(probabilities, dtype=float)
+    onehot = np.zeros_like(scores)
+    valid = (true >= 0) & (true < scores.shape[1])
+    onehot[np.arange(len(true))[valid], true[valid]] = 1.0
+    return float(np.mean(np.sum((scores - onehot) ** 2, axis=1)))
+
+
 def calibration_metrics(
     y_true: np.ndarray,
     probabilities: np.ndarray,
     num_bins: int = 10,
 ) -> dict[str, Any]:
     """Compute calibration metrics and the reliability curve data."""
-    from sklearn.metrics import brier_score_loss
-
     confidence = probabilities.max(axis=1)
     predictions = probabilities.argmax(axis=1)
     correct = (predictions == y_true).astype(float)
@@ -111,7 +131,7 @@ def calibration_metrics(
 
     return {
         "ece": expected_calibration_error(y_true, probabilities, num_bins),
-        "brier_score": float(brier_score_loss(y_true, probabilities.argmax(axis=1))),
+        "brier_score": _multiclass_brier_score(y_true, probabilities),
         "mean_confidence": float(confidence.mean()),
         "accuracy": float(correct.mean()),
         "reliability_curve": curve,

@@ -139,6 +139,12 @@ class HybridModelConfig:
     freeze_segmentation: bool = True
     unet_base_channels: int = 32
     unet_depth: int = 4
+    # When the segmenter is rebuilt from a checkpoint that carries the
+    # segmenter tensors in its own state dict, the U-Net weights do not have
+    # to be read from a separate file.  The geometry is still taken from
+    # ``unet_base_channels`` / ``unet_depth``; the weights are filled in by
+    # the strict state-dict load that follows the construction.
+    segmenter_from_state_dict: bool = False
     # Lesion-focused blend (decision D4): the U-Net mask preserves the lesion
     # region and the background is replaced by the per-image mean.
     segmentation_blend: str = "lesion_focused"
@@ -516,17 +522,53 @@ class HybridSkinCancerModel(nn.Module):
     # ------------------------------------------------------------------
 
     def _build_segmenter(self) -> UNet:
-        """Instantiate the U-Net and load a trained checkpoint."""
+        """Instantiate the U-Net and load a trained checkpoint.
+
+        Two sources of the segmenter weights are supported:
+
+        * an external U-Net checkpoint (``hybrid.unet_checkpoint``), and
+        * the segmenter tensors that the *classifier* checkpoint carries
+          itself (``segmenter_from_state_dict=True``).
+
+        The second case matters because the classifier checkpoint stores the
+        full architecture configuration but deliberately strips the
+        machine-specific checkpoint **path**.  The U-Net weights are frozen
+        during classifier training, so the segmenter tensors inside the
+        classifier checkpoint are byte-identical to the trained U-Net
+        checkpoint; rebuilding the U-Net geometry from the stored
+        ``unet_base_channels`` / ``unet_depth`` and then loading the
+        classifier state dict strictly therefore reproduces the trained
+        model exactly, without depending on an external file that may not
+        exist on the evaluating machine.
+        """
 
         checkpoint = self.config.unet_checkpoint
 
-        if not checkpoint:
+        if not checkpoint and not self.config.segmenter_from_state_dict:
             raise RuntimeError(
                 "use_segmentation=True requires a trained U-Net "
                 "checkpoint (hybrid.unet_checkpoint). Train one with "
                 "python training/train_unet.py first, or disable "
                 "segmentation for a controlled ablation."
             )
+
+        unet = UNet(
+            in_channels=self.config.in_channels,
+            out_channels=1,
+            base_channels=self.config.unet_base_channels,
+            depth=self.config.unet_depth,
+        )
+
+        if not checkpoint:
+            # The weights arrive with the classifier's own state dict, which
+            # is loaded strictly right after construction.
+            if self.config.freeze_segmentation:
+                for parameter in unet.parameters():
+                    parameter.requires_grad = False
+
+                unet.eval()
+
+            return unet
 
         path = Path(checkpoint)
 
@@ -536,13 +578,6 @@ class HybridSkinCancerModel(nn.Module):
                 "Train the segmentation model first with: "
                 "python training/train_unet.py"
             )
-
-        unet = UNet(
-            in_channels=self.config.in_channels,
-            out_channels=1,
-            base_channels=self.config.unet_base_channels,
-            depth=self.config.unet_depth,
-        )
 
         payload = torch.load(
             path,
@@ -1195,6 +1230,29 @@ def build_model_from_checkpoint_payload(
 
         # Trained weights replace ImageNet initialisation.
         model_config.pretrained = False
+
+        # -- the segmenter -------------------------------------------
+        # ``model_config_to_dict`` strips the machine-specific U-Net
+        # checkpoint path on purpose, so a segmentation-enabled checkpoint
+        # stores ``use_segmentation=True`` together with a ``None``
+        # checkpoint path.  Rebuilding the U-Net from an external file is
+        # then impossible, but it is also unnecessary: the classifier
+        # checkpoint carries the segmenter's own tensors, and because the
+        # U-Net is frozen during classifier training they are identical to
+        # the trained U-Net checkpoint.  The geometry comes from the stored
+        # ``unet_base_channels`` / ``unet_depth`` and the weights from the
+        # strict state-dict load below.
+        if (
+            model_config.use_segmentation
+            and not model_config.unet_checkpoint
+        ):
+            state_dict = payload.get("model_state_dict", {})
+            has_segmenter_tensors = any(
+                str(key).startswith("segmenter.")
+                for key in state_dict
+            )
+            if has_segmenter_tensors:
+                model_config.segmenter_from_state_dict = True
 
     else:
         if config is None:
