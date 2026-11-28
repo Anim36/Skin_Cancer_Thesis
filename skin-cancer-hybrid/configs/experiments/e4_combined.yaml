@@ -1,0 +1,19 @@
+# =============================================================================
+# E4: Combined Weighting and Sampling
+# =============================================================================
+# This experiment combines inverse frequency class weighting in the loss function
+# with a WeightedRandomSampler during training to provide maximum emphasis
+# on minority classes (like DF and VASC).
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e4/combined_weighting_sampling"
+
+training:
+  class_weighting:
+    strategy: "inverse_frequency"
+    normalize_weights: true
+  sampler: "weighted_random"

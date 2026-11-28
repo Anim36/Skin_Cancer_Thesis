@@ -1,0 +1,21 @@
+# =============================================================================
+# E6: Validation-Only Threshold Tuning & Calibration
+# =============================================================================
+# Configures evaluation to perform temperature scaling calibration and decision
+# threshold optimization on the validation set only (never touching test set).
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e6/threshold_calibration"
+
+evaluation:
+  calibration:
+    enabled: true
+    bins: 15
+  threshold_tuning:
+    enabled: true
+    metric: "macro_f1"
+    optimize_per_class: true

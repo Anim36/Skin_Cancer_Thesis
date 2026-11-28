@@ -25,7 +25,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from data.augmentation import AugmentationConfig
 from data.dataset_harmonization import (
@@ -992,6 +992,7 @@ def build_dataloaders(
     batch_size: int | None = None,
     train: bool = True,
     shuffle_train: bool = True,
+    use_sampler: bool = False,
 ) -> tuple[DataLoader, DataLoader, DataLoader]:
     """Build the train, validation and test DataLoaders.
 
@@ -1009,7 +1010,21 @@ def build_dataloaders(
     seed = int(config.get("project.seed", 42))
     pin_memory = bool(config.get("hardware.pin_memory", True))
 
-    def _make(frame: pd.DataFrame, is_train: bool) -> DataLoader:
+    sampler = None
+    if use_sampler:
+        # Calculate sample weights for weighted random sampling
+        labels = prepared.train_frame["class_index"].astype(int).values
+        class_counts = np.bincount(labels, minlength=prepared.num_classes)
+        # Avoid division by zero for empty classes
+        class_weights = 1.0 / np.maximum(class_counts, 1)
+        sample_weights = class_weights[labels]
+        sampler = WeightedRandomSampler(
+            weights=sample_weights,
+            num_samples=len(prepared.train_frame),
+            replacement=True,
+        )
+
+    def _make(frame: pd.DataFrame, is_train: bool, sampler: WeightedRandomSampler | None = None) -> DataLoader:
         dataset = SkinCancerDataset(
             frame,
             preprocess_config=preprocess_config,
@@ -1020,19 +1035,20 @@ def build_dataloaders(
         return DataLoader(
             dataset,
             batch_size=batch_size,
-            shuffle=is_train and shuffle_train,
+            shuffle=is_train and shuffle_train and sampler is None,
+            sampler=sampler if is_train else None,
             num_workers=num_workers,
             pin_memory=pin_memory,
-            drop_last=False,
+            drop_last=is_train,
             collate_fn=collate_batch,
             worker_init_fn=seed_worker,
-            generator=get_generator(seed) if (is_train and shuffle_train) else None,
+            generator=get_generator(seed) if (is_train and shuffle_train and sampler is None) else None,
             persistent_workers=bool(
                 num_workers > 0 and config.get("hardware.persistent_workers", True)
             ),
         )
 
-    train_loader = _make(prepared.train_frame, True)
+    train_loader = _make(prepared.train_frame, True, sampler=sampler)
     val_loader = _make(prepared.val_frame, False)
     test_loader = _make(prepared.test_frame, False)
     return train_loader, val_loader, test_loader

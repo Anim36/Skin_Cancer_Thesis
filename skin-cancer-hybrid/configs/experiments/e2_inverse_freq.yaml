@@ -1,0 +1,17 @@
+# =============================================================================
+# E2: Inverse Frequency Class Weighting
+# =============================================================================
+# This experiment evaluates the impact of stronger class weighting using the
+# inverse frequency strategy, compared to the baseline effective_number strategy.
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e2/inverse_frequency"
+
+training:
+  class_weighting:
+    strategy: "inverse_frequency"
+    normalize_weights: true

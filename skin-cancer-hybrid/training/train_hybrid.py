@@ -179,7 +179,11 @@ def main() -> int:
         counts = frame["canonical_label"].value_counts().to_dict()
         logger.info("%s class counts: %s", split_name, counts)
 
-    train_loader, val_loader, _ = build_dataloaders(prepared, config)
+    sampler_setting = config.get("training.sampler", None)
+    use_sampler = sampler_setting in ("weighted_random", "weighted", True)
+    if use_sampler:
+        logger.info("WeightedRandomSampler ENABLED for training")
+    train_loader, val_loader, _ = build_dataloaders(prepared, config, use_sampler=use_sampler)
 
     # -- model --------------------------------------------------------------
     metadata_dim = (

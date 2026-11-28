@@ -1,0 +1,27 @@
+# =============================================================================
+# E7: Enhanced Augmentation & Domain Generalization for ISIC2019
+# =============================================================================
+# Increases color jitter and adds elastic transforms / coarse dropout to improve
+# robustness against ISIC2019 domain shift.
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e7/augmentation_generalization"
+
+augmentation:
+  enabled: true
+  horizontal_flip: 0.5
+  vertical_flip: 0.5
+  rotation_limit: 45
+  scale_limit: 0.2
+  brightness_limit: 0.3
+  contrast_limit: 0.3
+  hue_shift: 0.05
+  saturation_shift: 0.2
+  elastic_transform: true
+  gaussian_blur_prob: 0.1
+  gaussian_noise_prob: 0.1
+  coarse_dropout_prob: 0.2

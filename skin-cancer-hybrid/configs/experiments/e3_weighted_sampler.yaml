@@ -1,0 +1,17 @@
+# =============================================================================
+# E3: Weighted Random Sampler
+# =============================================================================
+# This experiment evaluates the impact of using a WeightedRandomSampler during
+# training, using the inverse frequency strategy, compared to the baseline
+# effective_number strategy without sampling.
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e3/weighted_sampler"
+
+training:
+  # Sampling configuration
+  sampler: "weighted_random"

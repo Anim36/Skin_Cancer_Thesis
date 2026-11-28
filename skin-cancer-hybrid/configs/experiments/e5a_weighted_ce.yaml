@@ -1,0 +1,17 @@
+# =============================================================================
+# E5A: Weighted Cross Entropy Loss
+# =============================================================================
+# Evaluates standard Weighted Cross Entropy instead of Weighted Focal Loss.
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e5/weighted_ce"
+
+training:
+  loss: "weighted_ce"
+  class_weighting:
+    strategy: "inverse_frequency"
+    normalize_weights: true

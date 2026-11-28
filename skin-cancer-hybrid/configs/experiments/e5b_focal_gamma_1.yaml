@@ -1,0 +1,19 @@
+# =============================================================================
+# E5B: Focal Loss with Gamma 1.0 (Intermediate focus)
+# =============================================================================
+# Evaluates focal loss with gamma=1.0 instead of default 2.0.
+# =============================================================================
+
+includes:
+  - configs/e2_a.yaml
+
+project:
+  output_dir: "runs_e5/focal_gamma_1"
+
+training:
+  loss: "weighted_focal"
+  focal:
+    gamma: 1.0
+  class_weighting:
+    strategy: "inverse_frequency"
+    normalize_weights: true
