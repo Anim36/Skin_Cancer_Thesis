@@ -1,0 +1,53 @@
+{
+  "generated_by": "scripts/probe_segmentation_training_sustained.py",
+  "purpose": "Sustained AMP vs FP32 stability probe on synthetic data.",
+  "reads_dataset": false,
+  "writes_checkpoints": false,
+  "results": [
+    {
+      "precision": "amp",
+      "micro_batch_size": 4,
+      "requested_steps": 60,
+      "status": "ok",
+      "measured_steps": 60,
+      "skipped_steps": 2,
+      "skipped_fraction": 0.0333,
+      "final_scaler_scale": 16384.0,
+      "initial_scaler_scale": 16384.0,
+      "scaler_scale_trace_head": [
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0
+      ],
+      "scaler_scale_trace_tail": [
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0,
+        16384.0
+      ],
+      "loss_first": 1.270579,
+      "loss_last": 0.213479,
+      "loss_mean_first_half": 0.770826,
+      "loss_mean_second_half": 0.262252,
+      "loss_all_finite": true,
+      "nan_loss_detected": false,
+      "inf_loss_detected": false,
+      "mean_step_ms": 266.603,
+      "throughput_images_per_sec": 15.004,
+      "peak_allocated_mib": 2066.9,
+      "peak_reserved_mib": 2482.0,
+      "cuda_oom": false,
+      "cuda_error": null
+    }
+  ]
+}

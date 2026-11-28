@@ -1,0 +1,21 @@
+{
+  "throughput_images_per_sec_by_workers": {
+    "4": 7.307718338262013,
+    "6": 8.787932855316518,
+    "8": 8.532878019087228
+  },
+  "probe_batches": 50,
+  "peak_allocated_mib_forward_real_images": 849.8662109375,
+  "peak_reserved_mib_forward_real_images": 1002.0,
+  "total_vram_mib": 8192.0,
+  "headroom_mib": 7190.0,
+  "mean_forward_ms": 296.25377655029297,
+  "observed_smoke_test_epoch_seconds": 2452.344680786133,
+  "observed_smoke_test_images_per_sec": 6.126381873523525,
+  "projection_50_epochs_hours_by_workers": {
+    "4": 28.554284252325697,
+    "6": 23.74468149701754,
+    "8": 24.4544298183918
+  },
+  "recommended_workers": 6
+}

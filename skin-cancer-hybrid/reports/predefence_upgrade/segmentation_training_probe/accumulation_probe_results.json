@@ -1,0 +1,407 @@
+{
+  "generated_by": "scripts/probe_segmentation_training_accumulation.py",
+  "purpose": "Gradient-accumulation feasibility and gradient-equivalence probe for the mandated segmentation-enabled hybrid architecture.",
+  "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+  "unet_checkpoint_sha256_expected": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+  "backbone_weight_fingerprint_expected": "049d6eee229b4ab1",
+  "config": "configs/default.yaml",
+  "num_classes": 7,
+  "metadata_dim": 18,
+  "expected_class_names": [
+    "MEL",
+    "NV",
+    "BCC",
+    "AKIEC",
+    "BKL",
+    "DF",
+    "VASC"
+  ],
+  "reads_dataset": false,
+  "writes_checkpoints": false,
+  "results": [
+    {
+      "micro_batch_size": 2,
+      "accumulation_steps": 8,
+      "effective_batch_size": 16,
+      "precision": "fp32",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 42.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        154.753922
+      ],
+      "accumulation_cycle_ms": 1183.742,
+      "micro_batch_ms": [
+        169.487,
+        145.844,
+        135.663,
+        131.524,
+        137.094,
+        133.121,
+        132.34,
+        138.187
+      ],
+      "peak_allocated_mib": 2025.5,
+      "peak_reserved_mib": 2208.0,
+      "headroom_mib": 5984.0,
+      "throughput_images_per_sec": 13.516,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        1.0
+      ],
+      "amp_step_skipped": [
+        false
+      ],
+      "amp_overflow_detected": false,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 6.328e-05,
+        "max_absolute_difference": 2.235e-08,
+        "worst_tensor": "backbone.model.blocks.5.14.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 16
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 49.0
+    },
+    {
+      "micro_batch_size": 4,
+      "accumulation_steps": 4,
+      "effective_batch_size": 16,
+      "precision": "fp32",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 47.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        29.441425
+      ],
+      "accumulation_cycle_ms": 834.592,
+      "micro_batch_ms": [
+        195.657,
+        196.122,
+        195.3,
+        193.279
+      ],
+      "peak_allocated_mib": 2135.8,
+      "peak_reserved_mib": 2246.0,
+      "headroom_mib": 5946.0,
+      "throughput_images_per_sec": 19.171,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        1.0
+      ],
+      "amp_step_skipped": [
+        false
+      ],
+      "amp_overflow_detected": false,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 2.597e-05,
+        "max_absolute_difference": 1.49e-08,
+        "worst_tensor": "backbone.model.blocks.5.11.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 16
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 52.0
+    },
+    {
+      "micro_batch_size": 8,
+      "accumulation_steps": 2,
+      "effective_batch_size": 16,
+      "precision": "fp32",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 51.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        21.400614
+      ],
+      "accumulation_cycle_ms": 722.383,
+      "micro_batch_ms": [
+        339.108,
+        328.429
+      ],
+      "peak_allocated_mib": 2599.0,
+      "peak_reserved_mib": 2724.0,
+      "headroom_mib": 5468.0,
+      "throughput_images_per_sec": 22.149,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        1.0
+      ],
+      "amp_step_skipped": [
+        false
+      ],
+      "amp_overflow_detected": false,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 1.767e-05,
+        "max_absolute_difference": 1.49e-08,
+        "worst_tensor": "backbone.model.blocks.5.19.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 16
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 55.0
+    },
+    {
+      "micro_batch_size": 4,
+      "accumulation_steps": 2,
+      "effective_batch_size": 8,
+      "precision": "fp32",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 53.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        33.79681
+      ],
+      "accumulation_cycle_ms": 449.249,
+      "micro_batch_ms": [
+        193.226,
+        198.222
+      ],
+      "peak_allocated_mib": 2128.6,
+      "peak_reserved_mib": 2236.0,
+      "headroom_mib": 5956.0,
+      "throughput_images_per_sec": 17.808,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        1.0
+      ],
+      "amp_step_skipped": [
+        false
+      ],
+      "amp_overflow_detected": false,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 3.223e-06,
+        "max_absolute_difference": 2.98e-08,
+        "worst_tensor": "backbone.model.blocks.5.15.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 8
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 56.0
+    },
+    {
+      "micro_batch_size": 2,
+      "accumulation_steps": 8,
+      "effective_batch_size": 16,
+      "precision": "amp",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 54.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        NaN
+      ],
+      "accumulation_cycle_ms": 1292.241,
+      "micro_batch_ms": [
+        192.543,
+        164.054,
+        154.498,
+        149.041,
+        148.467,
+        153.32,
+        155.239,
+        153.187
+      ],
+      "peak_allocated_mib": 1962.0,
+      "peak_reserved_mib": 2004.0,
+      "headroom_mib": 6188.0,
+      "throughput_images_per_sec": 12.382,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        65536.0
+      ],
+      "amp_step_skipped": [
+        true
+      ],
+      "amp_overflow_detected": true,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 5.482e-05,
+        "max_absolute_difference": 2.328e-08,
+        "worst_tensor": "backbone.model.blocks.5.16.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 16
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 58.0
+    },
+    {
+      "micro_batch_size": 4,
+      "accumulation_steps": 4,
+      "effective_batch_size": 16,
+      "precision": "amp",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 56.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        35.037922
+      ],
+      "accumulation_cycle_ms": 861.188,
+      "micro_batch_ms": [
+        212.124,
+        199.249,
+        194.909,
+        194.25
+      ],
+      "peak_allocated_mib": 2074.1,
+      "peak_reserved_mib": 2258.0,
+      "headroom_mib": 5934.0,
+      "throughput_images_per_sec": 18.579,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        65536.0
+      ],
+      "amp_step_skipped": [
+        false
+      ],
+      "amp_overflow_detected": false,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 9.783e-06,
+        "max_absolute_difference": 1.49e-08,
+        "worst_tensor": "backbone.model.blocks.6.4.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 16
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 59.0
+    },
+    {
+      "micro_batch_size": 8,
+      "accumulation_steps": 2,
+      "effective_batch_size": 16,
+      "precision": "amp",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 58.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        20.241766
+      ],
+      "accumulation_cycle_ms": 666.365,
+      "micro_batch_ms": [
+        304.673,
+        300.451
+      ],
+      "peak_allocated_mib": 2300.9,
+      "peak_reserved_mib": 2406.0,
+      "headroom_mib": 5786.0,
+      "throughput_images_per_sec": 24.011,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        65536.0
+      ],
+      "amp_step_skipped": [
+        false
+      ],
+      "amp_overflow_detected": false,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 0.0001102,
+        "max_absolute_difference": 1.56e-08,
+        "worst_tensor": "backbone.model.blocks.5.13.se.conv_reduce.bias",
+        "equivalent_within_1e-4": false,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 16
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 61.0
+    },
+    {
+      "micro_batch_size": 4,
+      "accumulation_steps": 2,
+      "effective_batch_size": 8,
+      "precision": "amp",
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 59.0,
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "trainable_parameters": 96405811,
+      "grad_norms": [
+        NaN
+      ],
+      "accumulation_cycle_ms": 433.682,
+      "micro_batch_ms": [
+        214.159,
+        200.638
+      ],
+      "peak_allocated_mib": 2071.9,
+      "peak_reserved_mib": 2188.0,
+      "headroom_mib": 6004.0,
+      "throughput_images_per_sec": 18.447,
+      "optimizer_step_count": 1,
+      "amp_scaler_scales": [
+        65536.0
+      ],
+      "amp_step_skipped": [
+        true
+      ],
+      "amp_overflow_detected": true,
+      "optimizer_state_created": true,
+      "gradient_equivalence": {
+        "n_compared_tensors": 446,
+        "max_relative_difference": 3.922e-06,
+        "max_absolute_difference": 1.49e-08,
+        "worst_tensor": "backbone.model.blocks.5.16.se.conv_reduce.bias",
+        "equivalent_within_1e-4": true,
+        "equivalent_within_1e-3": true,
+        "monolithic_batch_size": 8
+      },
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gpu_temperature_after_c": 60.0
+    }
+  ]
+}

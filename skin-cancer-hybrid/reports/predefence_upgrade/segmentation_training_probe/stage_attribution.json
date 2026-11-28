@@ -1,0 +1,27 @@
+{
+  "n_samples_measured": 60,
+  "source_resolutions": {
+    "600x450": 60
+  },
+  "stage_ms_per_image": {
+    "decode": 7.533768812815349,
+    "hair_removal_dullrazor_original_resolution": 134.51486825942993,
+    "clahe_224": 3.9305528004964194,
+    "denoise_fastnlmeans_224": 432.0637345314026,
+    "normalise_224": 0.6495912869771322,
+    "total_deterministic": 578.6925156911215
+  },
+  "share_percent": {
+    "decode": 1.3018604195732362,
+    "hair_removal": 23.244618620785406,
+    "clahe": 0.6792126550664364,
+    "denoise": 74.66205676003898,
+    "normalise": 0.11225154453593335
+  },
+  "projection_50_epoch_hours_by_workers": {
+    "4": 30.1884595685535,
+    "6": 20.125639712369004,
+    "8": 15.09422978427675
+  },
+  "gpu_floor_50_epoch_hours": 8.694444444444445
+}

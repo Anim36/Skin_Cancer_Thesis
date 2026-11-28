@@ -1,0 +1,110 @@
+{
+  "checks": [
+    {
+      "name": "U-Net checkpoint SHA-256 matches the recorded value",
+      "passed": true,
+      "detail": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935 (expected 541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935)"
+    },
+    {
+      "name": "Audited manifest SHA-256 matches the recorded value",
+      "passed": true,
+      "detail": "7d49ab5f75e8ce0481f6e7f9a74e832ddb814999562313e9db7b923ee23c91a2"
+    },
+    {
+      "name": "Backbone resolves to EfficientNetV2-L",
+      "passed": true,
+      "detail": "tf_efficientnetv2_l.in1k"
+    },
+    {
+      "name": "Pretrained weight fingerprint matches the recorded value",
+      "passed": true,
+      "detail": "049d6eee229b4ab1 (expected 049d6eee229b4ab1)"
+    },
+    {
+      "name": "Backbone reports pretrained weights loaded",
+      "passed": true,
+      "detail": "timm/tf_efficientnetv2_l.in1k"
+    },
+    {
+      "name": "Segmentation stage enabled with the trained U-Net",
+      "passed": true,
+      "detail": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth"
+    },
+    {
+      "name": "Segmenter is frozen (no gradient, eval mode)",
+      "passed": true,
+      "detail": "8,721,205 params"
+    },
+    {
+      "name": "Decision-A 1-D attention applied after the fusion",
+      "passed": true,
+      "detail": "vector_channel on fused_vector"
+    },
+    {
+      "name": "Seven-class head in the mandated order",
+      "passed": true,
+      "detail": "MEL, NV, BCC, AKIEC, BKL, DF, VASC"
+    },
+    {
+      "name": "Lesion-focused blend selected",
+      "passed": true,
+      "detail": "lesion_focused"
+    },
+    {
+      "name": "Train loader batch size is 8",
+      "passed": true,
+      "detail": "8"
+    },
+    {
+      "name": "Effective batch size is 16 (8 x accumulation 2)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Train loader uses 4 workers",
+      "passed": true,
+      "detail": "4"
+    },
+    {
+      "name": "Images are the expected 224x224 float tensor",
+      "passed": true,
+      "detail": "(8, 3, 224, 224) torch.float32"
+    },
+    {
+      "name": "Images are finite and not all zero",
+      "passed": true,
+      "detail": "min=-2.1008 max=2.6226"
+    },
+    {
+      "name": "Labels are valid class indices in [0, 6]",
+      "passed": true,
+      "detail": "[0, 4]"
+    },
+    {
+      "name": "Metadata has the expected dimension 18",
+      "passed": true,
+      "detail": "18"
+    },
+    {
+      "name": "Metadata is finite",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "The metadata-presence flag is carried explicitly (not inferred from the encoded vector)",
+      "passed": true,
+      "detail": "8 with / 0 without"
+    },
+    {
+      "name": "Validation loader yields valid images and labels",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "A test loader exists (the trainer ignores it: train_hybrid.py binds `train_loader, val_loader, _`)",
+      "passed": true,
+      "detail": "test loader present, batch size 8; never iterated by this smoke test"
+    }
+  ],
+  "ok": true
+}

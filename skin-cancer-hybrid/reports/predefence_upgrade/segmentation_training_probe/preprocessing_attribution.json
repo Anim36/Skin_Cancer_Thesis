@@ -1,0 +1,13 @@
+{
+  "decode_ms_per_image": 6.792587041854858,
+  "pipeline_ms_per_image_with_hair": 445.2341616153717,
+  "pipeline_ms_per_image_without_hair": null,
+  "train_pipeline_ms_per_image": 474.81900453567505,
+  "loader_img_per_sec_with_hair": 10.454357152979082,
+  "loader_img_per_sec_without_hair": 10.23610328029345,
+  "gpu_only_floor_img_per_sec": 24.0,
+  "projected_50_epoch_hours_current": 19.95977979451418,
+  "projected_50_epoch_hours_if_cached": 8.694444444444445,
+  "cache_size_gb_float16": 4.523065344,
+  "cache_build_minutes_6_workers": 18.58110567808151
+}

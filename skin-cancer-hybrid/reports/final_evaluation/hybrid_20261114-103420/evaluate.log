@@ -1,0 +1,6 @@
+2026-11-15 16:36:58 | INFO     | skin-cancer-hybrid | audited manifest: F:\Thesis\Skin_Cancer_Thesis\skin-cancer-hybrid\reports\dataset_inspection\master_dataset_manifest_split_v1.1.csv
+2026-11-15 16:36:58 | INFO     | skin-cancer-hybrid | data ready | train=15024 val=3077 test=3118 | classes=['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']
+2026-11-15 16:37:07 | INFO     | skin-cancer-hybrid | loaded checkpoint runs\hybrid_20261114-103420\checkpoints\best.pth | classes=['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']
+2026-11-15 16:47:40 | INFO     | skin-cancer-hybrid | evaluated 3118 samples
+2026-11-15 16:47:44 | INFO     | skin-cancer-hybrid | metrics written -> reports\final_evaluation\hybrid_20261114-103420\evaluation_test.json
+2026-11-15 16:47:47 | WARNING  | skin-cancer-hybrid | Plot generation failed: Only binary classification is supported. The type of the target is multiclass.

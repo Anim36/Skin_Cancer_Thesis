@@ -1,0 +1,23 @@
+{
+  "initial_scaler_scale": 65536.0,
+  "final_scaler_scale": 16384.0,
+  "scale_halvings": 2,
+  "optimizer_steps_per_epoch": 939,
+  "skipped_optimizer_steps": 2,
+  "skipped_fraction": 0.002129925452609159,
+  "amp_skipped_every_step": false,
+  "metrics": {
+    "epoch": 0,
+    "train_loss": 1.0822171319962437,
+    "train_accuracy": 0.5079872204472844,
+    "train_macro_f1": 0.23668027362050098,
+    "epoch_time": 2452.344680786133,
+    "val_loss": 0.954175150739244,
+    "val_accuracy": 0.6210594735131622,
+    "val_macro_f1": 0.25991706352068916
+  },
+  "trainer_config_epochs": 1,
+  "trainer_config_batch_size": null,
+  "trainer_config_accumulation": 2,
+  "trainer_config_amp": true
+}

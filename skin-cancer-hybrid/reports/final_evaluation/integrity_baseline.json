@@ -1,0 +1,99 @@
+{
+  "files": {
+    "reports/dataset_inspection/master_dataset_manifest_split_v1.1.csv": {
+      "sha256": "7d49ab5f75e8ce0481f6e7f9a74e832ddb814999562313e9db7b923ee23c91a2",
+      "size": 5079349
+    },
+    "data/splits/internal_holdout_v1.csv": {
+      "sha256": "33dc4c41ce1d1bfa6d31c9a0e8d6b987dd01cf99778d4d0e3d7d5bd980e47bf5",
+      "size": 456111
+    },
+    "data/splits/segmentation_split_v1.csv": {
+      "sha256": "7b1d2218d525e5774c778dee885077f90b00af66348b1dc3e59af74a11870342",
+      "size": 1008410
+    }
+  },
+  "checkpoints": {
+    "runs/_aborted_randominit_baseline_2026-11-06/checkpoints/best.pth": {
+      "sha256": "b01e9282b829eb2fd968a17f5a0c932d320e27aa28a45d9331d41db1bc831880",
+      "size": 233040590
+    },
+    "runs/_aborted_randominit_baseline_2026-11-06/checkpoints/last.pth": {
+      "sha256": "deca5d15077733b9fb60173cb05e40dd44da06c0685d52720c76ed7180cc8f9c",
+      "size": 233040590
+    },
+    "runs/baseline_smoke_20261107/baseline_20261107-213927/checkpoints/best.pth": {
+      "sha256": "ba1666cdaed6e00fc1a9a22410cea0c87076e6e48dea686c2b4d15d65aa06e96",
+      "size": 233050566
+    },
+    "runs/baseline_smoke_20261107/baseline_20261107-213927/checkpoints/last.pth": {
+      "sha256": "2199cfaedecb5f2b0378f4b3b0ad7f1029699c6f7c31455e4557012e2db8d159",
+      "size": 233050566
+    },
+    "runs/hybrid_20261109-181003/checkpoints/best.pth": {
+      "sha256": "228d0b9cd99a9e24019a135a05fe60eadaa590688b5dee73846d97e31aec2db9",
+      "size": 236323094
+    },
+    "runs/hybrid_20261109-181003/checkpoints/last.pth": {
+      "sha256": "7df517c8993bc447ec12c24635be9918cdfd38548890fdf35757acde6a9ce1b7",
+      "size": 236323094
+    },
+    "runs/hybrid_20261113-214706/checkpoints/best.pth": {
+      "sha256": "10495ba14a93eae2f2426b5274ee18547f8f3f849c235a489fe7b2f7b5cae151",
+      "size": 1280778598
+    },
+    "runs/hybrid_20261113-214706/checkpoints/last.pth": {
+      "sha256": "6454b79a4b0c033defa4a2060e4d6e25b4a2e52f21f40a8bd99082f5ae7fbe6f",
+      "size": 1280778598
+    },
+    "runs/hybrid_20261114-103420/checkpoints/best.pth": {
+      "sha256": "796290a9687b9c9b127a41184599fca90922932c7fa654b72e1247a7460d6c83",
+      "size": 1280778598
+    },
+    "runs/hybrid_20261114-103420/checkpoints/last.pth": {
+      "sha256": "d6e93373bf0a540eb50620ca1bc9185b38df9cd4d4c1462e7328f9bb37e4cc9d",
+      "size": 1280778598
+    },
+    "runs/hybrid_full_20261108/hybrid_20261108-010731/checkpoints/best.pth": {
+      "sha256": "ebedbf6cb8aacb59fb32429488687e54cc4fe7210c8f89cdc8fd05d11ce370f0",
+      "size": 236323158
+    },
+    "runs/hybrid_full_20261108/hybrid_20261108-010731/checkpoints/last.pth": {
+      "sha256": "860d41d8f9fdddb9649438c3b7982d0a9682a7fbb30cc348dd74de9375f04696",
+      "size": 236323158
+    },
+    "runs/hybrid_smoke_20261108/hybrid_20261108-002742/checkpoints/best.pth": {
+      "sha256": "3f69f3a18e59fd30ae93bd096ef2d1b89b9f965b47abf2111141c0c1fd99b976",
+      "size": 236323158
+    },
+    "runs/hybrid_smoke_20261108/hybrid_20261108-002742/checkpoints/last.pth": {
+      "sha256": "2ea826f66953108ac6cdea909d1b7c0afd1893e4b64bf4626547e7905c099762",
+      "size": 236323158
+    },
+    "runs/hybrid_v2_weighted_ce_20261108/hybrid_20261108-155436/checkpoints/best.pth": {
+      "sha256": "7e71168c4177604347d6f7676301e2cb5622feed781f7f96f3161c76d8218a2f",
+      "size": 236323222
+    },
+    "runs/hybrid_v2_weighted_ce_20261108/hybrid_20261108-155436/checkpoints/last.pth": {
+      "sha256": "eb7229b7e14e642250b0958b5286369c1307c0034b3f64872b9fc337e698bc6b",
+      "size": 236323222
+    },
+    "runs/unet_20261111-234503/checkpoints/best.pth": {
+      "sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "size": 104767034
+    },
+    "runs/unet_20261111-234503/checkpoints/last.pth": {
+      "sha256": "8d419d92ecf25488a7b2182050e0d8bc50bf9aee303e1cb714b114516b1ed574",
+      "size": 104767034
+    },
+    "runs/hybrid_20261113-214706/checkpoints/metadata_encoder.pkl": {
+      "sha256": "236477f31d4eeba5dc817fd351d961eb13c4d543365210c1d8d72a17191474c3",
+      "size": 1178
+    },
+    "runs/hybrid_20261114-103420/checkpoints/metadata_encoder.pkl": {
+      "sha256": "236477f31d4eeba5dc817fd351d961eb13c4d543365210c1d8d72a17191474c3",
+      "size": 1178
+    }
+  },
+  "num_checkpoints": 20
+}

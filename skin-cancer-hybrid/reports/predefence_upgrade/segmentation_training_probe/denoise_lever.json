@@ -1,0 +1,10 @@
+{
+  "deterministic_pipeline_bit_identical": true,
+  "samples_compared": 10,
+  "max_delta_between_repeat_calls": 0.0,
+  "loader_img_per_sec_6w_denoise_on": 10.96394742770918,
+  "loader_img_per_sec_6w_denoise_off": 95.96138714955036,
+  "projected_50_epoch_hours_6w_denoise_on": 19.032074719667435,
+  "projected_50_epoch_hours_6w_denoise_off": 2.1744857266545297,
+  "observed_smoke_test_epoch_seconds": 2452.344680786133
+}

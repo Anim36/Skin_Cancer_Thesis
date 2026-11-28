@@ -1,0 +1,90 @@
+{
+  "checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+  "checkpoint_epoch": 29,
+  "checkpoint_best_dice": 0.8729598360315552,
+  "checkpoint_metrics": {
+    "epoch": 29,
+    "train_loss": 0.11925100327892738,
+    "val_loss": 0.29912265587826165,
+    "val_dice": 0.8729598360315552,
+    "val_iou": 0.7841391784500791,
+    "val_pixel_accuracy": 0.9584699612466161
+  },
+  "split_file": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\data\\splits\\segmentation_split_v1.csv",
+  "split": "val",
+  "n_images": 389,
+  "threshold": 0.5,
+  "image_size": 224,
+  "device": "cuda",
+  "metrics": {
+    "dice": {
+      "mean": 0.8894178391274573,
+      "median": 0.9296985246957684,
+      "std": 0.1188287050493332,
+      "min": 0.047393364957126975,
+      "max": 0.9916780245330046,
+      "p05": 0.689228663386411,
+      "p25": 0.8620000000138,
+      "p75": 0.9590029517888159,
+      "p95": 0.9779656964536223
+    },
+    "iou": {
+      "mean": 0.8169964611870468,
+      "median": 0.8686323864333136,
+      "std": 0.15384109639843954,
+      "min": 0.024271844689797577,
+      "max": 0.9834934164493878,
+      "p05": 0.5258194986612497,
+      "p25": 0.7574692443308491,
+      "p75": 0.9212350346615479,
+      "p95": 0.9568814829707674
+    },
+    "pixel_accuracy": {
+      "mean": 0.9582787866914118,
+      "median": 0.9817044005102041,
+      "std": 0.0625438836736144,
+      "min": 0.5295360331632653,
+      "max": 0.9990832270408163,
+      "p05": 0.8433195153061225,
+      "p25": 0.9495376275510204,
+      "p75": 0.9926658163265306,
+      "p95": 0.9978276466836735
+    },
+    "sensitivity": {
+      "mean": 0.9017467713322757,
+      "median": 0.9629629629629629,
+      "std": 0.1472660236234375,
+      "min": 0.03849855630413859,
+      "max": 1.0,
+      "p05": 0.630743541947722,
+      "p25": 0.8690658499234303,
+      "p75": 0.9945455557410808,
+      "p95": 1.0
+    },
+    "specificity": {
+      "mean": 0.9723801465135786,
+      "median": 0.9937614045470238,
+      "std": 0.0690883332392926,
+      "min": 0.28509135066512115,
+      "max": 1.0,
+      "p05": 0.8722635948124767,
+      "p25": 0.9776683768795041,
+      "p75": 0.9987975710936091,
+      "p95": 1.0
+    }
+  },
+  "empty_mask_handling": {
+    "n_empty_ground_truth": 0,
+    "n_empty_prediction": 0,
+    "n_flagged_invalid_mask": 5,
+    "min_positive_ratio": 0.005,
+    "max_positive_ratio": 0.95,
+    "dice_of_empty_ground_truth": []
+  },
+  "agreement_with_training_report": {
+    "training_reported_val_dice": 0.8729598360315552,
+    "training_reported_val_iou": 0.7841391784500791,
+    "per_image_mean_dice": 0.8894178391274573,
+    "per_image_mean_iou": 0.8169964611870468
+  }
+}

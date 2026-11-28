@@ -1,0 +1,134 @@
+{
+  "coverage": {
+    "rows": 21219,
+    "age": 21096,
+    "sex": 21096,
+    "raw_site": 21080,
+    "usable_site": 19670,
+    "per_dataset": {
+      "HAM10000": {
+        "rows": 10012,
+        "raw_site": 10012,
+        "usable_site": 8602
+      },
+      "ISIC2019": {
+        "rows": 11207,
+        "raw_site": 11068,
+        "usable_site": 11068
+      }
+    }
+  },
+  "confound": {
+    "MEL": {
+      "support": 3961,
+      "head_neck": 799,
+      "head_neck_share": 20.2,
+      "anterior_torso": 1259,
+      "anterior_torso_share": 31.8,
+      "mean_age": 60.5
+    },
+    "NV": {
+      "support": 10899,
+      "head_neck": 669,
+      "head_neck_share": 6.1,
+      "anterior_torso": 3403,
+      "anterior_torso_share": 31.2,
+      "mean_age": 45.3
+    },
+    "BCC": {
+      "support": 3316,
+      "head_neck": 1131,
+      "head_neck_share": 34.1,
+      "anterior_torso": 1112,
+      "anterior_torso_share": 33.5,
+      "mean_age": 65.7
+    },
+    "AKIEC": {
+      "support": 327,
+      "head_neck": 140,
+      "head_neck_share": 42.8,
+      "anterior_torso": 17,
+      "anterior_torso_share": 5.2,
+      "mean_age": 66.5
+    },
+    "BKL": {
+      "support": 2224,
+      "head_neck": 901,
+      "head_neck_share": 40.5,
+      "anterior_torso": 407,
+      "anterior_torso_share": 18.3,
+      "mean_age": 63.4
+    },
+    "DF": {
+      "support": 239,
+      "head_neck": 0,
+      "head_neck_share": 0.0,
+      "anterior_torso": 43,
+      "anterior_torso_share": 18.0,
+      "mean_age": 51.7
+    },
+    "VASC": {
+      "support": 253,
+      "head_neck": 36,
+      "head_neck_share": 14.2,
+      "anterior_torso": 78,
+      "anterior_torso_share": 30.8,
+      "mean_age": 53.2
+    }
+  },
+  "dataset_share": {
+    "MEL": {
+      "HAM10000": 28.1,
+      "ISIC2019": 71.9
+    },
+    "NV": {
+      "HAM10000": 61.5,
+      "ISIC2019": 38.5
+    },
+    "BCC": {
+      "HAM10000": 15.5,
+      "ISIC2019": 84.5
+    },
+    "AKIEC": {
+      "HAM10000": 100.0
+    },
+    "BKL": {
+      "HAM10000": 49.4,
+      "ISIC2019": 50.6
+    },
+    "DF": {
+      "HAM10000": 48.1,
+      "ISIC2019": 51.9
+    },
+    "VASC": {
+      "HAM10000": 56.1,
+      "ISIC2019": 43.9
+    }
+  },
+  "baselines": {
+    "train": 0.5092,
+    "validation": 0.5151,
+    "test": 0.5337,
+    "all_manifest_rows": 0.5136
+  },
+  "metadata_only_predictor": {
+    "estimator": "RandomForestClassifier(n_estimators=300, random_state=0)",
+    "features": [
+      "_dataset",
+      "_site",
+      "_age_decile",
+      "_sex"
+    ],
+    "fit": "in-sample over all manifest rows",
+    "accuracy": 0.6107,
+    "per_class_recall": {
+      "MEL": 0.241,
+      "NV": 0.904,
+      "BCC": 0.524,
+      "AKIEC": 0.031,
+      "BKL": 0.18,
+      "DF": 0.0,
+      "VASC": 0.028
+    }
+  }
+}

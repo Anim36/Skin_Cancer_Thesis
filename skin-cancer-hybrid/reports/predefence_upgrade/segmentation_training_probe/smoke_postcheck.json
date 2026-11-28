@@ -1,0 +1,215 @@
+{
+  "checks": [
+    {
+      "name": "The run directory exists and is uniquely named",
+      "passed": true,
+      "detail": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\hybrid_20261113-214706"
+    },
+    {
+      "name": "  artefact present: best.pth",
+      "passed": true,
+      "detail": "1,280,778,598 bytes"
+    },
+    {
+      "name": "  artefact present: last.pth",
+      "passed": true,
+      "detail": "1,280,778,598 bytes"
+    },
+    {
+      "name": "  artefact present: metadata_encoder.pkl",
+      "passed": true,
+      "detail": "1,178 bytes"
+    },
+    {
+      "name": "  artefact present: config.yaml",
+      "passed": true,
+      "detail": "9,150 bytes"
+    },
+    {
+      "name": "  artefact present: training_summary.json",
+      "passed": true,
+      "detail": "266 bytes"
+    },
+    {
+      "name": "  artefact present: training_history.csv",
+      "passed": true,
+      "detail": "230 bytes"
+    },
+    {
+      "name": "  artefact present: train_hybrid.log",
+      "passed": true,
+      "detail": "15,001 bytes"
+    },
+    {
+      "name": "checkpoint contains 'epoch'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'model_state_dict'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'optimizer_state_dict'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'scheduler_state_dict'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'scaler_state_dict'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'best_metric'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'metrics'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'trainer_config'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'config'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'model_config'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'class_names'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'num_classes'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "checkpoint contains 'metadata_dim'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Class names in the mandated order",
+      "passed": true,
+      "detail": "['MEL', 'NV', 'BCC', 'AKIEC', 'BKL', 'DF', 'VASC']"
+    },
+    {
+      "name": "num_classes == 7 and metadata_dim == 18",
+      "passed": true,
+      "detail": "num_classes=7 metadata_dim=18"
+    },
+    {
+      "name": "Checkpoint records the segmentation-enabled architecture",
+      "passed": true,
+      "detail": "use_segmentation=True attention=vector_channel/fused_vector blend=lesion_focused"
+    },
+    {
+      "name": "Checkpoint records the EfficientNetV2-L backbone",
+      "passed": true,
+      "detail": "tf_efficientnetv2_l.in1k"
+    },
+    {
+      "name": "AdamW state exists for the trained parameters",
+      "passed": true,
+      "detail": "446 tensors carry optimiser state"
+    },
+    {
+      "name": "The first moment (exp_avg) is populated and non-zero",
+      "passed": true,
+      "detail": "sum |exp_avg| = 5552.2114 over 446 tensors"
+    },
+    {
+      "name": "The second moment (exp_avg_sq) is populated and non-zero",
+      "passed": true,
+      "detail": "sum |exp_avg_sq| = 15.2096"
+    },
+    {
+      "name": "Every parameter group holds a live learning rate",
+      "passed": true,
+      "detail": "[1e-05, 0.0001]"
+    },
+    {
+      "name": "Trainable parameters CHANGED relative to initialisation (the optimiser really updated the weights)",
+      "passed": true,
+      "detail": "446/446 trainable tensors differ, max |delta| = 0.463267"
+    },
+    {
+      "name": "The U-Net segmenter in the checkpoint is UNCHANGED (it is frozen during classifier training)",
+      "passed": true,
+      "detail": "104 segmenter tensors, 0 modified"
+    },
+    {
+      "name": "The EfficientNetV2-L BACKBONE was fine-tuned (its trained tensors differ from the loaded ImageNet pretrained tensors)",
+      "passed": true,
+      "detail": "419/419 backbone tensors differ, max |delta| = 0.003561"
+    },
+    {
+      "name": "The backbone fingerprint at construction is still the recorded ImageNet one (pretrained provenance intact)",
+      "passed": true,
+      "detail": "049d6eee229b4ab1"
+    },
+    {
+      "name": "The GradScaler state was persisted",
+      "passed": true,
+      "detail": "scale=16384.0 growth_tracker=None"
+    },
+    {
+      "name": "The AMP scale is a healthy value (not collapsed to a tiny value from repeated overflows)",
+      "passed": true,
+      "detail": "scale=16384.0"
+    },
+    {
+      "name": "Every logged per-step loss is finite",
+      "passed": true,
+      "detail": "94 logged steps"
+    },
+    {
+      "name": "The per-step losses show a real downward trend (the model learned, so the optimiser stepped)",
+      "passed": true,
+      "detail": "first=1.4552 last=0.4566 min=0.2796"
+    },
+    {
+      "name": "No test metric appears in the history, the summary or the log",
+      "passed": true,
+      "detail": "the trainer binds `train_loader, val_loader, _` and never iterates the test loader"
+    },
+    {
+      "name": "Validation metrics ARE present (the validation pass ran)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "The run log states that test evaluation is a separate step",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "The trained U-Net checkpoint is unmodified",
+      "passed": true,
+      "detail": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935"
+    },
+    {
+      "name": "Every pre-existing checkpoint is still present",
+      "passed": true,
+      "detail": "14 pre-existing checkpoints outside the new run directory (expected 14)"
+    }
+  ],
+  "ok": true
+}

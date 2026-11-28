@@ -1,0 +1,30 @@
+{
+  "checks": [
+    {
+      "name": "unchanged: reports/dataset_inspection/master_dataset_manifest_split_v1.1.csv",
+      "passed": true,
+      "detail": "7d49ab5f75e8ce0481f6e7f9a74e832ddb814999562313e9db7b923ee23c91a2"
+    },
+    {
+      "name": "unchanged: data/splits/internal_holdout_v1.csv",
+      "passed": true,
+      "detail": "33dc4c41ce1d1bfa6d31c9a0e8d6b987dd01cf99778d4d0e3d7d5bd980e47bf5"
+    },
+    {
+      "name": "the segmentation split still exists",
+      "passed": true,
+      "detail": "1,008,410 bytes, sha256=7b1d2218d525e5774c778dee885077f90b00af66348b1dc3e59af74a11870342"
+    },
+    {
+      "name": "the trained U-Net checkpoint is byte-identical",
+      "passed": true,
+      "detail": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935"
+    },
+    {
+      "name": "No pre-existing checkpoint was written during the smoke-test window (21:46-22:41)",
+      "passed": true,
+      "detail": "none touched"
+    }
+  ],
+  "ok": true
+}

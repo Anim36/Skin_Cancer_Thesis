@@ -1,0 +1,17 @@
+{
+  "peak_allocated_mib": 2010.51123046875,
+  "peak_reserved_mib": 2098.0,
+  "headroom_mib": 6094.0,
+  "total_vram_mib": 8192.0,
+  "loss": 1.99853515625,
+  "logits_finite": true,
+  "grad_norm": 10.765210151672363,
+  "scaler_scale": 65536.0,
+  "step_ms": 2702.6147842407227,
+  "batch_shape": [
+    8,
+    3,
+    224,
+    224
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "best_epoch": 24,
+  "best_metric": 0.4627674452980756,
+  "monitor": "val_macro_f1",
+  "epochs_run": 50,
+  "best_checkpoint": "runs_e1\\hybrid_20261118-023105\\checkpoints\\best.pth",
+  "last_checkpoint": "runs_e1\\hybrid_20261118-023105\\checkpoints\\last.pth"
+}

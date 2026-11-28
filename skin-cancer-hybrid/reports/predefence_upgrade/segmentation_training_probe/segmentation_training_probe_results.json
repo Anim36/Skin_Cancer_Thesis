@@ -1,0 +1,2260 @@
+{
+  "generated_by": "scripts/probe_segmentation_training_memory.py",
+  "purpose": "Training-memory (forward + backward) feasibility probe for the mandated segmentation-enabled hybrid architecture.",
+  "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+  "unet_checkpoint_sha256_expected": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+  "backbone_weight_fingerprint_expected": "049d6eee229b4ab1",
+  "config": "configs/default.yaml",
+  "num_classes": 7,
+  "metadata_dim": 18,
+  "expected_class_names": [
+    "MEL",
+    "NV",
+    "BCC",
+    "AKIEC",
+    "BKL",
+    "DF",
+    "VASC"
+  ],
+  "accumulation_steps_configured": 4,
+  "warmup_iterations": 2,
+  "measured_iterations": 5,
+  "reads_dataset": false,
+  "writes_checkpoints": false,
+  "results": [
+    {
+      "batch_size": 1,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 43.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1785.281,
+        163.656
+      ],
+      "forward_ms": 68.057,
+      "backward_ms": 48.433,
+      "optimizer_step_ms": 45.34,
+      "total_step_ms": 161.829,
+      "throughput_images_per_sec": 6.179,
+      "peak_allocated_mib": 2017.0,
+      "peak_reserved_mib": 2116.0,
+      "driver_free_after_mib": 4027.5,
+      "driver_used_mib": 4164.5,
+      "headroom_mib": 6076.0,
+      "output_shape": [
+        5,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.477272,
+        1.474694,
+        1.467075,
+        1.478738,
+        1.464391
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 1.306754,
+      "grad_norm_max": 1.3337,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 964.05127704,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 0.54951235,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 38.45283711,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 0.21212613,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 32.82382896,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          1,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.042291,
+        "blended_shape": [
+          1,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          1,
+          1280
+        ],
+        "metadata_feature_shape": [
+          1,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          1,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          1,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 47.0
+    },
+    {
+      "batch_size": 2,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 46.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1737.345,
+        198.542
+      ],
+      "forward_ms": 74.015,
+      "backward_ms": 62.213,
+      "optimizer_step_ms": 43.945,
+      "total_step_ms": 180.173,
+      "throughput_images_per_sec": 11.1,
+      "peak_allocated_mib": 2017.0,
+      "peak_reserved_mib": 2208.0,
+      "driver_free_after_mib": 3935.5,
+      "driver_used_mib": 4256.5,
+      "headroom_mib": 5984.0,
+      "output_shape": [
+        10,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.316802,
+        1.4288,
+        1.225504,
+        1.600555,
+        1.213232
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 16.546354,
+      "grad_norm_max": 1619.985474,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 14832.33685463,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 22.31265219,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1135.16982651,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 16.49362122,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 83.29257725,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          2,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.035326,
+        "blended_shape": [
+          2,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          2,
+          1280
+        ],
+        "metadata_feature_shape": [
+          2,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          2,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          2,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 50.0
+    },
+    {
+      "batch_size": 4,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 49.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1738.207,
+        236.249
+      ],
+      "forward_ms": 100.252,
+      "backward_ms": 89.699,
+      "optimizer_step_ms": 44.357,
+      "total_step_ms": 234.308,
+      "throughput_images_per_sec": 17.072,
+      "peak_allocated_mib": 2016.7,
+      "peak_reserved_mib": 2096.0,
+      "driver_free_after_mib": 4047.5,
+      "driver_used_mib": 4144.5,
+      "headroom_mib": 6096.0,
+      "output_shape": [
+        20,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.057766,
+        1.506252,
+        1.454112,
+        1.161826,
+        1.50727
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 37.077171,
+      "grad_norm_max": 181.899719,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21150.46795833,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 35.67902021,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 964.56832552,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 15.47320019,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 200.72563169,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          4,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.033532,
+        "blended_shape": [
+          4,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          4,
+          1280
+        ],
+        "metadata_feature_shape": [
+          4,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          4,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          4,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 54.0
+    },
+    {
+      "batch_size": 8,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 52.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1846.875,
+        377.527
+      ],
+      "forward_ms": 171.326,
+      "backward_ms": 150.537,
+      "optimizer_step_ms": 43.023,
+      "total_step_ms": 364.885,
+      "throughput_images_per_sec": 21.925,
+      "peak_allocated_mib": 2225.1,
+      "peak_reserved_mib": 2426.0,
+      "driver_free_after_mib": 3717.5,
+      "driver_used_mib": 4474.5,
+      "headroom_mib": 5766.0,
+      "output_shape": [
+        40,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.146684,
+        1.256459,
+        1.251595,
+        1.318607,
+        0.977134
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 26.18051,
+      "grad_norm_max": 32.982933,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 20808.83307389,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 29.19727326,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1048.09092402,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 22.08101722,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 307.67697769,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          8,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.032334,
+        "blended_shape": [
+          8,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          8,
+          1280
+        ],
+        "metadata_feature_shape": [
+          8,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          8,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          8,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 57.0
+    },
+    {
+      "batch_size": 16,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 54.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2039.997,
+        581.86
+      ],
+      "forward_ms": 305.813,
+      "backward_ms": 227.035,
+      "optimizer_step_ms": 43.362,
+      "total_step_ms": 576.211,
+      "throughput_images_per_sec": 27.768,
+      "peak_allocated_mib": 3202.6,
+      "peak_reserved_mib": 3776.0,
+      "driver_free_after_mib": 2367.5,
+      "driver_used_mib": 5824.5,
+      "headroom_mib": 4416.0,
+      "output_shape": [
+        80,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.417344,
+        1.513153,
+        1.329391,
+        1.302209,
+        1.173694
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 17.225855,
+      "grad_norm_max": 20.475492,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21038.66785704,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 32.96273655,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1077.79555583,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 26.52592471,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 333.65425578,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          16,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.035957,
+        "blended_shape": [
+          16,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          16,
+          1280
+        ],
+        "metadata_feature_shape": [
+          16,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          16,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          16,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 59.0
+    },
+    {
+      "batch_size": 32,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 57.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2490.062,
+        1027.068
+      ],
+      "forward_ms": 565.357,
+      "backward_ms": 414.487,
+      "optimizer_step_ms": 42.992,
+      "total_step_ms": 1022.836,
+      "throughput_images_per_sec": 31.286,
+      "peak_allocated_mib": 5078.9,
+      "peak_reserved_mib": 5904.0,
+      "driver_free_after_mib": 239.5,
+      "driver_used_mib": 7952.5,
+      "headroom_mib": 2288.0,
+      "output_shape": [
+        160,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.450953,
+        1.460448,
+        1.509446,
+        1.221923,
+        1.208833
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 12.351123,
+      "grad_norm_max": 14.930569,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21949.71234811,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 26.41458522,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1017.87643075,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 23.33187722,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 335.39270299,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          32,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.033501,
+        "blended_shape": [
+          32,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          32,
+          1280
+        ],
+        "metadata_feature_shape": [
+          32,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          32,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          32,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 63.0
+    },
+    {
+      "batch_size": 40,
+      "precision": "fp32",
+      "accumulation_steps_configured": 4,
+      "status": "oom",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 60.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "cuda_oom": true,
+      "error": "CUDA out of memory: CUDA out of memory. Tried to allocate 30.00 MiB. GPU 0 has a total capacity of 8.00 GiB of which 27.55 MiB is free. Of the allocated memory 5.82 GiB is allocated by PyTorch, and 153.63 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)",
+      "traceback": "s\\skin-cancer-hybrid\\.venv\\Lib\\site-packages\\torch\\nn\\modules\\module.py\", line 1562, in _call_impl\n    return forward_call(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\.venv\\Lib\\site-packages\\timm\\models\\_efficientnet_blocks.py\", line 291, in forward\n    x = self.se(x)\n        ^^^^^^^^^^\n  File \"F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\.venv\\Lib\\site-packages\\torch\\nn\\modules\\module.py\", line 1553, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\.venv\\Lib\\site-packages\\torch\\nn\\modules\\module.py\", line 1562, in _call_impl\n    return forward_call(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\.venv\\Lib\\site-packages\\timm\\models\\_efficientnet_blocks.py\", line 68, in forward\n    return x * self.gate(x_se)\n           ~~^~~~~~~~~~~~~~~~~\ntorch.OutOfMemoryError: CUDA out of memory. Tried to allocate 30.00 MiB. GPU 0 has a total capacity of 8.00 GiB of which 27.55 MiB is free. Of the allocated memory 5.82 GiB is allocated by PyTorch, and 153.63 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)\n",
+      "peak_allocated_mib": 5962.4,
+      "peak_reserved_mib": 6116.0,
+      "gpu_temperature_after_c": 63.0
+    },
+    {
+      "batch_size": 1,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 61.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2293.832,
+        268.483
+      ],
+      "forward_ms": 73.445,
+      "backward_ms": 58.377,
+      "optimizer_step_ms": 45.389,
+      "total_step_ms": 177.21,
+      "throughput_images_per_sec": 5.643,
+      "peak_allocated_mib": 2012.1,
+      "peak_reserved_mib": 2112.0,
+      "driver_free_after_mib": 4031.5,
+      "driver_used_mib": 4160.5,
+      "headroom_mib": 6080.0,
+      "output_shape": [
+        5,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.374244,
+        1.375023,
+        1.381351,
+        1.363043,
+        1.373051
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 1.29775,
+      "grad_norm_max": 1.335595,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 934.08970116,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 0.45576351,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 44.47749031,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 0.31162184,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 38.40630394,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          1,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.042291,
+        "blended_shape": [
+          1,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          1,
+          1280
+        ],
+        "metadata_feature_shape": [
+          1,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          1,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          1,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 62.0
+    },
+    {
+      "batch_size": 2,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 61.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1739.948,
+        152.509
+      ],
+      "forward_ms": 88.132,
+      "backward_ms": 67.371,
+      "optimizer_step_ms": 30.248,
+      "total_step_ms": 185.751,
+      "throughput_images_per_sec": 10.767,
+      "peak_allocated_mib": 2012.2,
+      "peak_reserved_mib": 2172.0,
+      "driver_free_after_mib": 3971.5,
+      "driver_used_mib": 4220.5,
+      "headroom_mib": 6020.0,
+      "output_shape": [
+        10,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        2.223825,
+        2.066572,
+        1.926735,
+        1.446874,
+        1.702421
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": NaN,
+      "grad_norm_max": NaN,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 8647.53924429,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 73.45481369,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 501.98046303,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 6.63603797,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 54.97592052,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          2,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.035326,
+        "blended_shape": [
+          2,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          2,
+          1280
+        ],
+        "metadata_feature_shape": [
+          2,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          2,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          2,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 62.0
+    },
+    {
+      "batch_size": 4,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 61.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1688.351,
+        298.788
+      ],
+      "forward_ms": 112.069,
+      "backward_ms": 81.738,
+      "optimizer_step_ms": 35.095,
+      "total_step_ms": 228.903,
+      "throughput_images_per_sec": 17.475,
+      "peak_allocated_mib": 2012.3,
+      "peak_reserved_mib": 2208.0,
+      "driver_free_after_mib": 3935.5,
+      "driver_used_mib": 4256.5,
+      "headroom_mib": 5984.0,
+      "output_shape": [
+        20,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.39763,
+        1.632908,
+        1.078152,
+        1.465563,
+        1.141752
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": NaN,
+      "grad_norm_max": NaN,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21237.29124002,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 34.29481188,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 897.26706886,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 14.52611449,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 219.72953591,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          4,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.033532,
+        "blended_shape": [
+          4,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          4,
+          1280
+        ],
+        "metadata_feature_shape": [
+          4,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          4,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          4,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 64.0
+    },
+    {
+      "batch_size": 8,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 60.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        1751.219,
+        419.838
+      ],
+      "forward_ms": 181.172,
+      "backward_ms": 110.821,
+      "optimizer_step_ms": 42.998,
+      "total_step_ms": 334.991,
+      "throughput_images_per_sec": 23.881,
+      "peak_allocated_mib": 2007.0,
+      "peak_reserved_mib": 2108.0,
+      "driver_free_after_mib": 4035.5,
+      "driver_used_mib": 4156.5,
+      "headroom_mib": 6084.0,
+      "output_shape": [
+        40,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.247443,
+        1.215562,
+        1.418378,
+        1.378531,
+        1.242587
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 23.176575,
+      "grad_norm_max": 32.18502,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 20468.55785595,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 40.19779024,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1063.4820075,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 22.76381456,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 316.19594005,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          8,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.032334,
+        "blended_shape": [
+          8,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          8,
+          1280
+        ],
+        "metadata_feature_shape": [
+          8,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          8,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          8,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 64.0
+    },
+    {
+      "batch_size": 16,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 61.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2041.614,
+        542.978
+      ],
+      "forward_ms": 311.441,
+      "backward_ms": 164.578,
+      "optimizer_step_ms": 42.81,
+      "total_step_ms": 518.829,
+      "throughput_images_per_sec": 30.839,
+      "peak_allocated_mib": 2401.6,
+      "peak_reserved_mib": 2770.0,
+      "driver_free_after_mib": 3373.5,
+      "driver_used_mib": 4818.5,
+      "headroom_mib": 5422.0,
+      "output_shape": [
+        80,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.583188,
+        1.579226,
+        1.452609,
+        1.314941,
+        1.422457
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 18.589352,
+      "grad_norm_max": 22.087332,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 20929.53520654,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 32.3563993,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1104.74260902,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 25.83882694,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 346.98948116,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          16,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.035957,
+        "blended_shape": [
+          16,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          16,
+          1280
+        ],
+        "metadata_feature_shape": [
+          16,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          16,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          16,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 66.0
+    },
+    {
+      "batch_size": 32,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 63.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2497.579,
+        901.613
+      ],
+      "forward_ms": 560.343,
+      "backward_ms": 274.731,
+      "optimizer_step_ms": 43.079,
+      "total_step_ms": 878.153,
+      "throughput_images_per_sec": 36.44,
+      "peak_allocated_mib": 3363.2,
+      "peak_reserved_mib": 4436.0,
+      "driver_free_after_mib": 1707.5,
+      "driver_used_mib": 6484.5,
+      "headroom_mib": 3756.0,
+      "output_shape": [
+        160,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.484263,
+        1.426963,
+        1.297616,
+        1.394482,
+        1.329582
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 12.843822,
+      "grad_norm_max": 13.88935,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21941.3462098,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 30.77318998,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1061.50189304,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 26.11335656,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 344.26322998,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          32,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.033501,
+        "blended_shape": [
+          32,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          32,
+          1280
+        ],
+        "metadata_feature_shape": [
+          32,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          32,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          32,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 67.0
+    },
+    {
+      "batch_size": 40,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 64.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2626.444,
+        1095.524
+      ],
+      "forward_ms": 709.47,
+      "backward_ms": 331.611,
+      "optimizer_step_ms": 43.023,
+      "total_step_ms": 1084.104,
+      "throughput_images_per_sec": 36.897,
+      "peak_allocated_mib": 3839.2,
+      "peak_reserved_mib": 4674.0,
+      "driver_free_after_mib": 1469.5,
+      "driver_used_mib": 6722.5,
+      "headroom_mib": 3518.0,
+      "output_shape": [
+        200,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.456624,
+        1.362032,
+        1.345119,
+        1.429681,
+        1.36002
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 11.15005,
+      "grad_norm_max": 12.29678,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21811.14550676,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 29.8917554,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1082.16957235,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 24.58492573,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 347.64015309,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          40,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.035554,
+        "blended_shape": [
+          40,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          40,
+          1280
+        ],
+        "metadata_feature_shape": [
+          40,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          40,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          40,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 69.0
+    },
+    {
+      "batch_size": 48,
+      "precision": "amp",
+      "accumulation_steps_configured": 4,
+      "status": "ok",
+      "baseline_free_mib": 6798.112499237061,
+      "total_mib": 8192.0,
+      "gpu_temperature_before_c": 66.0,
+      "backbone_name": "tf_efficientnetv2_l.in1k",
+      "backbone_pretrained": true,
+      "backbone_pretrained_source": "timm/tf_efficientnetv2_l.in1k",
+      "backbone_weight_fingerprint": "049d6eee229b4ab1",
+      "backbone_weight_fingerprint_matches_recorded": true,
+      "backbone_feature_dim": 1280,
+      "segmentation_blend": "lesion_focused",
+      "architecture_version": 2,
+      "attention_type": "vector_channel",
+      "attention_apply_on": "fused_vector",
+      "fusion_type": "concat",
+      "fusion_dim": 256,
+      "metadata_output_dim": 64,
+      "attention_feature_dim": 1344,
+      "num_classes": 7,
+      "total_parameters": 126642672,
+      "segmenter_parameters": 8721205,
+      "segmenter_frozen": true,
+      "model_training_mode": true,
+      "trainable_parameters": 96405811,
+      "frozen_parameters": 30236861,
+      "unet_checkpoint": "F:\\Thesis\\Skin_Cancer_Thesis\\skin-cancer-hybrid\\runs\\unet_20261111-234503\\checkpoints\\best.pth",
+      "unet_checkpoint_sha256": "541203c00011f45ba3c6982e72bbf8ee73e8559d7409a368f6b743772ee7b935",
+      "unet_checkpoint_sha256_matches_recorded": true,
+      "optimizer": {
+        "type": "adamw",
+        "n_parameter_groups": 2,
+        "lr_per_group": [
+          1e-05,
+          0.0001
+        ],
+        "n_parameters_in_groups": 96405811,
+        "expected_moments_mib": 735.5
+      },
+      "grad_clip_norm_configured": 5.0,
+      "warmup_ms": [
+        2760.548,
+        1261.41
+      ],
+      "forward_ms": 822.933,
+      "backward_ms": 384.601,
+      "optimizer_step_ms": 43.012,
+      "total_step_ms": 1250.547,
+      "throughput_images_per_sec": 38.383,
+      "peak_allocated_mib": 4320.7,
+      "peak_reserved_mib": 4894.0,
+      "driver_free_after_mib": 1249.5,
+      "driver_used_mib": 6942.5,
+      "headroom_mib": 3298.0,
+      "output_shape": [
+        240,
+        7
+      ],
+      "output_shape_correct": true,
+      "logits_all_finite": true,
+      "losses": [
+        1.511903,
+        1.398571,
+        1.363221,
+        1.350528,
+        1.257836
+      ],
+      "loss_all_finite": true,
+      "nan_detected": false,
+      "inf_detected": false,
+      "grad_norm_min": 9.393778,
+      "grad_norm_max": 11.615682,
+      "gradients_present": true,
+      "optimizer_state_created": true,
+      "cuda_oom": false,
+      "cuda_error": null,
+      "gradient_reached": {
+        "backbone": {
+          "present": true,
+          "n_grad_tensors": 419,
+          "grad_abs_sum": 21432.8774835,
+          "received_gradient": true
+        },
+        "metadata_encoder": {
+          "present": true,
+          "n_grad_tensors": 11,
+          "grad_abs_sum": 34.8368052,
+          "received_gradient": true
+        },
+        "fusion": {
+          "present": true,
+          "n_grad_tensors": 2,
+          "grad_abs_sum": 1142.93143964,
+          "received_gradient": true
+        },
+        "attention": {
+          "present": true,
+          "n_grad_tensors": 4,
+          "grad_abs_sum": 26.51428939,
+          "received_gradient": true
+        },
+        "classifier": {
+          "present": true,
+          "n_grad_tensors": 10,
+          "grad_abs_sum": 372.93565209,
+          "received_gradient": true
+        },
+        "segmenter": {
+          "present": true,
+          "n_grad_tensors": 0,
+          "grad_abs_sum": 0.0,
+          "received_gradient": false
+        }
+      },
+      "intermediates": {
+        "mask_shape": [
+          48,
+          1,
+          224,
+          224
+        ],
+        "mask_is_binary": true,
+        "mask_positive_fraction": 0.036796,
+        "blended_shape": [
+          48,
+          3,
+          224,
+          224
+        ],
+        "blend_matches_lesion_focused_formula": true,
+        "image_feature_shape": [
+          48,
+          1280
+        ],
+        "metadata_feature_shape": [
+          48,
+          64
+        ],
+        "concatenated_dim": 1344,
+        "attention_weight_shape": [
+          48,
+          1344
+        ],
+        "attention_applied_after_fusion": true,
+        "fused_dim": 256,
+        "logits_shape": [
+          48,
+          7
+        ],
+        "logits_num_classes": 7
+      },
+      "gpu_temperature_after_c": 71.0
+    }
+  ]
+}
