@@ -1,0 +1,144 @@
+{
+  "generated_at": "2026-11-29T14:07:38.695451",
+  "validation": {
+    "ham10000_long": {
+      "loader": "ham10000",
+      "num_samples": 7,
+      "native_classes": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "has_metadata": false,
+      "metadata_fields": [],
+      "native_labels": [
+        "AKIEC",
+        "BCC",
+        "BKL",
+        "DF",
+        "MEL",
+        "NV",
+        "VASC"
+      ],
+      "scc_present": false,
+      "scc_excluded_from_unified": false
+    },
+    "isic2018_long": {
+      "loader": "isic2018",
+      "num_samples": 4,
+      "native_classes": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC"
+      ],
+      "has_metadata": false,
+      "metadata_fields": [],
+      "native_labels": [
+        "AKIEC",
+        "BCC",
+        "MEL",
+        "NV"
+      ],
+      "scc_present": false,
+      "scc_excluded_from_unified": false
+    },
+    "isic2018_one_hot": {
+      "loader": "isic2018",
+      "num_samples": 7,
+      "native_classes": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC",
+        "BKL",
+        "DF",
+        "VASC"
+      ],
+      "has_metadata": false,
+      "metadata_fields": [],
+      "native_labels": [
+        "AKIEC",
+        "BCC",
+        "BKL",
+        "DF",
+        "MEL",
+        "NV",
+        "VASC"
+      ],
+      "scc_present": false,
+      "scc_excluded_from_unified": false
+    },
+    "pad_ufes20_diagnostic_canonical_fields": {
+      "loader": "pad_ufes20",
+      "num_samples": 5,
+      "native_classes": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC"
+      ],
+      "has_metadata": true,
+      "metadata_fields": [
+        "age",
+        "localization",
+        "sex",
+        "skin_cancer_history"
+      ],
+      "native_labels": [
+        "AKIEC",
+        "BCC",
+        "MEL",
+        "NV",
+        "SCC"
+      ],
+      "scc_present": true,
+      "scc_excluded_from_unified": true
+    },
+    "pad_ufes20_dx_alias_fields": {
+      "loader": "pad_ufes20",
+      "num_samples": 5,
+      "native_classes": [
+        "MEL",
+        "NV",
+        "BCC",
+        "AKIEC"
+      ],
+      "has_metadata": true,
+      "metadata_fields": [
+        "age",
+        "localization",
+        "sex",
+        "skin_cancer_history"
+      ],
+      "native_labels": [
+        "AKIEC",
+        "BCC",
+        "MEL",
+        "NV",
+        "SCC"
+      ],
+      "scc_present": true,
+      "scc_excluded_from_unified": true
+    }
+  },
+  "label_mapping": {
+    "scc_excluded": true,
+    "scc_to_unified_index": -1,
+    "scc_to_unified": true,
+    "akiec_index_preserved": true,
+    "unmapped_labels": []
+  },
+  "pad_aliases": {
+    "ack_resolves_to_akiec": true,
+    "nev_resolves_to_nv": true,
+    "sek_resolves_to_bkl": true,
+    "scc_excluded": true
+  },
+  "all_loaders_available": true,
+  "scc_never_folded_into_akiec": true
+}

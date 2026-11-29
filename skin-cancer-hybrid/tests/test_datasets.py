@@ -277,6 +277,37 @@ class TestISIC2018Loader:
         pairs = loader.build_segmentation_pairs()
         assert len(pairs) == 2
 
+    def test_reads_one_hot_format(self, tmp_path):
+        """ISIC 2018 Task 3 one-hot ground truth decodes each row to one class."""
+        import cv2
+
+        root = tmp_path / "isic2018"
+        image_dir = root / "ISIC2018_Training_Input"
+        image_dir.mkdir(parents=True)
+
+        classes = ["MEL", "NV", "BCC", "AKIEC", "BKL", "DF", "VASC"]
+        rows = []
+        for index in range(len(classes)):
+            image_id = f"ISIC_{index:05d}"
+            cv2.imwrite(
+                str(image_dir / f"{image_id}.jpg"),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+            row = {"image": image_id}
+            for class_name in classes:
+                row[class_name] = 1 if class_name == classes[index] else 0
+            rows.append(row)
+
+        pd.DataFrame(rows).to_csv(
+            root / "ISIC2018_Task3_Training_GroundTruth.csv", index=False
+        )
+
+        loader = ISIC2018Loader(root=root)
+        manifest = loader.build_manifest()
+        assert len(manifest) == len(classes)
+        native = {record.native_label for record in manifest.records}
+        assert native == set(classes)
+
 
 class TestISIC2019Loader:
     def _build_wide_tree(self, tmp_path):
@@ -386,3 +417,69 @@ class TestPADUFES20Loader:
             assert set(record.metadata.keys()) >= {
                 "age", "sex", "localization", "skin_cancer_history"
             }
+
+    def test_reads_diagnostic_column(self, tmp_path):
+        """The ``diagnostic`` column is recognised as the diagnosis column."""
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        image_dir = root / "images"
+        image_dir.mkdir(parents=True)
+        rows = []
+        for index in range(3):
+            image_id = f"pad_{index:05d}"
+            cv2.imwrite(
+                str(image_dir / f"{image_id}.png"),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+            rows.append(
+                {
+                    "image_id": image_id,
+                    "diagnostic": ["MEL", "NV", "BCC"][index],
+                    "age": 40 + index,
+                    "sex": "Male",
+                    "localization": "face",
+                    "skin_cancer_history": "no",
+                }
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        assert len(manifest) == 3
+        native = {record.native_label for record in manifest.records}
+        assert native == {"MEL", "NV", "BCC"}
+
+    def test_alternate_metadata_field_names_are_remapped(self, tmp_path):
+        """``gender``→``sex`` and ``region``→``localization`` are remapped."""
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        image_dir = root / "images"
+        image_dir.mkdir(parents=True)
+        rows = []
+        for index in range(3):
+            image_id = f"pad_{index:05d}"
+            cv2.imwrite(
+                str(image_dir / f"{image_id}.png"),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+            rows.append(
+                {
+                    "image_id": image_id,
+                    "dx": ["MEL", "NV", "BCC"][index],
+                    "age": 40 + index,
+                    "gender": "Male",
+                    "region": "face",
+                    "history": "no",
+                }
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        assert len(manifest) == 3
+        assert all(record.has_metadata for record in manifest.records)
+        assert manifest.records[0].metadata["sex"] == "Male"
+        assert manifest.records[0].metadata["localization"] == "face"
+        assert manifest.records[0].metadata["skin_cancer_history"] == "no"

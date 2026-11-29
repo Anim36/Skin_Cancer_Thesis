@@ -58,10 +58,20 @@ class PADUFES20Loader(BaseDatasetLoader):
 
     name = "pad_ufes20"
     default_subdir = "pad_ufes20"
-    label_columns = ("dx", "diagnosis", "dx_type")
+    label_columns = ("dx", "diagnostic", "diagnosis", "dx_type")
     patient_id_columns = ("patient_id",)
     lesion_id_columns = ("image_id", "image")
     metadata_columns = CLINICAL_FIELDS
+
+    #: Canonical field names -> native column aliases in PAD-UFES-20 metadata.
+    #: The official distribution may ship ``gender``/``region`` instead of the
+    #: canonical ``sex``/``localization`` names; they are remapped below.
+    METADATA_FIELD_ALIASES = {
+        "age": ("age",),
+        "sex": ("sex", "gender"),
+        "localization": ("localization", "region", "anatomic_site"),
+        "skin_cancer_history": ("skin_cancer_history", "history"),
+    }
 
     def __init__(
         self,
@@ -106,6 +116,10 @@ class PADUFES20Loader(BaseDatasetLoader):
 
         label_column = self._detect_label_column(frame)
         id_column = self._detect_id_column(frame)
+
+        # Normalize any alternate column names to canonical clinical fields so
+        # downstream metadata extraction works regardless of the source naming.
+        frame = self._normalize_metadata_columns(frame)
 
         images = {
             p.stem.lower(): p
@@ -163,6 +177,22 @@ class PADUFES20Loader(BaseDatasetLoader):
     # ------------------------------------------------------------------
     # Column detection
     # ------------------------------------------------------------------
+    def _normalize_metadata_columns(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Rename alternate PAD-UFES-20 column names to canonical clinical fields.
+
+        Some PAD-UFES-20 distributions ship ``gender`` instead of ``sex``,
+        ``region`` instead of ``localization``, etc.  These are renamed in
+        place so that :meth:`CLINICAL_FIELDS` are always present.
+        """
+        for canonical, aliases in self.METADATA_FIELD_ALIASES.items():
+            if canonical in frame.columns:
+                continue
+            for alias in aliases:
+                if alias in frame.columns:
+                    frame = frame.rename(columns={alias: canonical})
+                    break
+        return frame
+
     def _detect_label_column(self, frame: pd.DataFrame) -> str:
         for candidate in self.label_columns:
             if candidate in frame.columns:

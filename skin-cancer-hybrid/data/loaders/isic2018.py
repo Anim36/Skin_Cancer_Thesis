@@ -112,6 +112,10 @@ class ISIC2018Loader(BaseDatasetLoader):
     lesion_id_columns = ("image", "image_id")
     metadata_columns = ()
 
+    #: Canonical one-hot class columns used by the ISIC 2018 Task 3 ground truth
+    #: in its wide (one-hot) format.
+    ONE_HOT_CLASSES = ("MEL", "NV", "BCC", "AKIEC", "BKL", "DF", "VASC")
+
     def __init__(
         self,
         root: str | Path,
@@ -124,6 +128,7 @@ class ISIC2018Loader(BaseDatasetLoader):
         self.metadata_path: Path | None = None
         self.image_dir: Path | None = None
         self.mask_dir: Path | None = None
+        self._one_hot_columns: list[str] = []
 
     # ------------------------------------------------------------------
     # Discovery
@@ -165,6 +170,8 @@ class ISIC2018Loader(BaseDatasetLoader):
                 continue
             columns = {str(c).strip() for c in header.columns}
             if columns & {"diagnosis", "dx", "label", "dx_type"}:
+                return path
+            if set(self.ONE_HOT_CLASSES) <= columns:
                 return path
             if fallback is None:
                 fallback = path
@@ -234,24 +241,27 @@ class ISIC2018Loader(BaseDatasetLoader):
 
         rows: list[dict[str, Any]] = []
         missing_masks = 0
-        for _, row in frame.iterrows():
-            key = str(row[id_column]).strip()
-            lookup_key = _normalise_stem(key)
-            path = images.get(lookup_key)
-            if path is None:
-                continue
-            mask_path = masks.get(lookup_key)
-            if mask_path is None:
-                missing_masks += 1
-            rows.append(
-                {
-                    "image_path": path,
-                    "image_id": key,
-                    "label": str(row[label_column]).strip(),
-                    "mask_path": mask_path,
-                    "has_mask": mask_path is not None,
-                }
-            )
+        if self._one_hot_columns:
+            rows = self._rows_from_one_hot_format(frame, images)
+        else:
+            for _, row in frame.iterrows():
+                key = str(row[id_column]).strip()
+                lookup_key = _normalise_stem(key)
+                path = images.get(lookup_key)
+                if path is None:
+                    continue
+                mask_path = masks.get(lookup_key)
+                if mask_path is None:
+                    missing_masks += 1
+                rows.append(
+                    {
+                        "image_path": path,
+                        "image_id": key,
+                        "label": str(row[label_column]).strip(),
+                        "mask_path": mask_path,
+                        "has_mask": mask_path is not None,
+                    }
+                )
 
         if not rows:
             raise RuntimeError(
@@ -280,14 +290,6 @@ class ISIC2018Loader(BaseDatasetLoader):
     # ------------------------------------------------------------------
     # Column detection
     # ------------------------------------------------------------------
-    def _detect_label_column(self, frame: pd.DataFrame) -> str:
-        for candidate in self.label_columns:
-            if candidate in frame.columns:
-                return candidate
-        raise RuntimeError(
-            f"{self.name}: no label column found. Available: {list(frame.columns)}"
-        )
-
     def _detect_id_column(self, frame: pd.DataFrame) -> str:
         for candidate in ("image", "image_id", "id", "image_name"):
             if candidate in frame.columns:
@@ -296,6 +298,76 @@ class ISIC2018Loader(BaseDatasetLoader):
             f"{self.name}: no image identifier column found. Available: "
             f"{list(frame.columns)}"
         )
+
+    def _detect_label_column(self, frame: pd.DataFrame) -> str:
+        """Detect a label column, including one-hot class columns.
+
+        ISIC 2018 Task 3 ground truth ships in either a long format
+        (``image, diagnosis``) or a wide one-hot format
+        (``image, MEL, NV, BCC, ...``).  When no explicit label column exists
+        but all canonical one-hot class columns are present, the loader uses
+        one-hot decoding instead.
+        """
+        for candidate in self.label_columns:
+            if candidate in frame.columns:
+                return candidate
+        class_columns = [
+            c for c in frame.columns if str(c).upper() in self.ONE_HOT_CLASSES
+        ]
+        if set(self.ONE_HOT_CLASSES) <= set(str(c).upper() for c in class_columns):
+            self._one_hot_columns = [str(c) for c in class_columns]
+            return ""
+        raise RuntimeError(
+            f"{self.name}: no label column found. Available: {list(frame.columns)}"
+        )
+
+    def _rows_from_one_hot_format(
+        self, frame: pd.DataFrame, images: dict[str, Path]
+    ) -> list[dict[str, Any]]:
+        """Decode a one-hot ground truth CSV into per-row labels.
+
+        Each row must activate exactly one class column.  Rows with no active
+        class are skipped; rows with more than one active class raise an error
+        rather than silently folding two medically distinct classes into one.
+        """
+        id_column = None
+        for candidate in ("image", "image_id", "id", "image_name"):
+            if candidate in frame.columns:
+                id_column = candidate
+                break
+        if id_column is None:
+            return []
+
+        rows: list[dict[str, Any]] = []
+        for _, row in frame.iterrows():
+            key = str(row[id_column]).strip()
+            path = images.get(_normalise_stem(key))
+            if path is None:
+                continue
+            positives = [
+                str(c).upper()
+                for c in self._one_hot_columns
+                if str(row[c]).strip() in {"1", "1.0", "True", "true"}
+            ]
+            if not positives:
+                continue
+            if len(positives) > 1:
+                raise RuntimeError(
+                    f"{self.name}: image {key} carries multiple one-hot labels "
+                    f"({positives}); ISIC 2018 samples carry exactly one class. "
+                    "Refusing to silently fold classes together."
+                )
+            label = positives[0]
+            rows.append(
+                {
+                    "image_path": path,
+                    "image_id": key,
+                    "label": label,
+                    "has_mask": False,
+                    "mask_path": None,
+                }
+            )
+        return rows
 
     # ------------------------------------------------------------------
     # Segmentation pair discovery

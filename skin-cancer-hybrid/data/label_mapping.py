@@ -101,6 +101,16 @@ DEFAULT_ALIASES: dict[str, list[str]] = {
     "DF": ["df", "dermatofibroma"],
     "VASC": ["vasc", "vascular lesions", "vascular lesion"],
     "SCC": ["scc", "squamous cell carcinoma", "squamous_cell_carcinoma"],
+    # PAD-UFES-20 native codes (see data/loaders/pad_ufes20.py).
+    "AKIEC": ["akiec", "akiiec", "actinic keratosis", "actinic keratoses",
+              "intraepithelial carcinoma", "bowen disease",
+              "actinic keratosis / intraepithelial carcinoma",
+              "actinic keratosis-intraepithelial carcinoma", "ack"],
+    "BKL": ["bkl", "benign keratosis", "benign keratosis-like lesions",
+            "benign keratosis-like lesion", "solar lentigo", "lentigo",
+            "benign keratosis-like lesions", "sek", "seborrheic keratosis"],
+    "NV": ["nv", "melanocytic nevus", "melanocytic nevi", "nevus", "nevi",
+           "melanocytic_nevus", "melanocytic_nevi", "nev"],
 }
 
 #: Reverse lookup built once: normalised alias -> canonical code.
