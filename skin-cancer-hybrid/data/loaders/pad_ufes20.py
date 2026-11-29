@@ -60,7 +60,7 @@ class PADUFES20Loader(BaseDatasetLoader):
     default_subdir = "pad_ufes20"
     label_columns = ("dx", "diagnostic", "diagnosis", "dx_type")
     patient_id_columns = ("patient_id",)
-    lesion_id_columns = ("image_id", "image")
+    lesion_id_columns = ("img_id", "image_id", "image")
     metadata_columns = CLINICAL_FIELDS
 
     #: Canonical field names -> native column aliases in PAD-UFES-20 metadata.
@@ -202,7 +202,7 @@ class PADUFES20Loader(BaseDatasetLoader):
         )
 
     def _detect_id_column(self, frame: pd.DataFrame) -> str:
-        for candidate in ("image_id", "image", "id", "image_name"):
+        for candidate in ("img_id", "image_id", "image", "id", "image_name"):
             if candidate in frame.columns:
                 return candidate
         raise RuntimeError(

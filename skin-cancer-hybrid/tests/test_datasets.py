@@ -483,3 +483,55 @@ class TestPADUFES20Loader:
         assert manifest.records[0].metadata["sex"] == "Male"
         assert manifest.records[0].metadata["localization"] == "face"
         assert manifest.records[0].metadata["skin_cancer_history"] == "no"
+
+    def test_reads_img_id_with_png_extension_and_nested_images(self, tmp_path):
+        """Metadata uses ``img_id`` (with ``.png`` suffix) and images live under
+        ``images/imgs_part_1/``, mirroring the real PAD-UFES-20 layout."""
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        image_dir = root / "images" / "imgs_part_1"
+        image_dir.mkdir(parents=True)
+        rows = []
+        for index, code in enumerate(["NEV", "BCC", "ACK"]):
+            image_id = f"PAT_{1000 + index}_{2000 + index}_{530 + index}.png"
+            cv2.imwrite(
+                str(image_dir / image_id),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+            rows.append(
+                {
+                    "img_id": image_id,
+                    "diagnostic": code,
+                    "patient_id": f"PAT_{1000 + index}",
+                    "gender": "Male",
+                    "region": "face",
+                    "skin_cancer_history": "no",
+                    "age": 40 + index,
+                }
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        assert len(manifest) == len(rows)
+        native = {record.native_label for record in manifest.records}
+        assert native == {"NEV", "BCC", "ACK"}
+        for record in manifest.records:
+            assert Path(record.image_path).suffix.lower() == ".png"
+            assert "imgs_part_1" in record.image_path
+
+    def test_pad_labels_resolve_via_default_aliases(self):
+        """ACK -> AKIEC, NEV -> NV; SCC stays distinct, never folded into AKIEC."""
+        mapping = build_label_mapping(
+            "pad_ufes20",
+            ["MEL", "NV", "BCC", "AKIEC", "BKL", "ACK", "NEV", "SCC"],
+            target_classes=UNIFIED_CLASSES,
+        )
+        assert mapping.to_unified("ACK") == "AKIEC"
+        assert mapping.to_unified("NEV") == "NV"
+        assert mapping.to_unified("SCC") is None
+        assert mapping.to_unified_index("SCC") == -1
+        assert mapping.to_unified_index("AKIEC") == UNIFIED_CLASSES.index("AKIEC")
+        assert "SCC" in mapping.excluded_labels
+        assert not mapping.unmapped_labels
