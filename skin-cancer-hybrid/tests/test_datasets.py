@@ -535,3 +535,56 @@ class TestPADUFES20Loader:
         assert mapping.to_unified_index("AKIEC") == UNIFIED_CLASSES.index("AKIEC")
         assert "SCC" in mapping.excluded_labels
         assert not mapping.unmapped_labels
+
+    def test_multi_folder_discovery(self, tmp_path):
+        """Images distributed across three imgs_part_* folders are all discovered."""
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        rows = []
+        for part in [1, 2, 3]:
+            part_dir = root / "images" / f"imgs_part_{part}"
+            part_dir.mkdir(parents=True)
+            image_id = f"PAT_{part}.png"
+            cv2.imwrite(
+                str(part_dir / image_id),
+                (np.random.default_rng(part).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+            rows.append(
+                {
+                    "img_id": image_id,
+                    "diagnostic": "MEL",
+                    "age": 40 + part,
+                }
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        assert len(manifest) == 3
+        for i, record in enumerate(manifest.records):
+            expected_part = f"imgs_part_{i + 1}"
+            assert expected_part in record.image_path
+
+    def test_duplicate_stem_across_folders_raises_error(self, tmp_path):
+        """Duplicate image stems in different folders must raise a clear error."""
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        (root / "dir1").mkdir(parents=True)
+        (root / "dir2").mkdir(parents=True)
+        cv2.imwrite(
+            str(root / "dir1" / "image.png"),
+            (np.random.default_rng(0).random((32, 32, 3)) * 255).astype(np.uint8),
+        )
+        cv2.imwrite(
+            str(root / "dir2" / "image.png"),
+            (np.random.default_rng(1).random((32, 32, 3)) * 255).astype(np.uint8),
+        )
+        pd.DataFrame([{"img_id": "image.png", "dx": "MEL"}]).to_csv(
+            root / "metadata_pad_ufes20.csv", index=False
+        )
+
+        loader = PADUFES20Loader(root=root)
+        with pytest.raises(RuntimeError, match="duplicate image stem 'image'"):
+            loader.build_manifest()

@@ -99,17 +99,8 @@ class PADUFES20Loader(BaseDatasetLoader):
             "PAD-UFES-20 metadata file (see DATASET_GUIDE.md)."
         )
 
-    def _find_image_dir(self) -> Path:
-        for path in sorted(self.root.rglob("*")):
-            if not path.is_dir():
-                continue
-            if any(p.suffix.lower() in _IMAGE_SUFFIXES for p in path.iterdir()):
-                return path
-        raise FileNotFoundError(f"{self.name}: no image directory found under {self.root}")
-
     def _discover(self) -> pd.DataFrame:
         self.metadata_path = self._find_metadata_file()
-        self.image_dir = self._find_image_dir()
 
         frame = pd.read_csv(self.metadata_path)
         frame.columns = [str(c).strip() for c in frame.columns]
@@ -121,11 +112,20 @@ class PADUFES20Loader(BaseDatasetLoader):
         # downstream metadata extraction works regardless of the source naming.
         frame = self._normalize_metadata_columns(frame)
 
-        images = {
-            p.stem.lower(): p
-            for p in self.image_dir.rglob("*")
-            if p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES
-        }
+        # Index all images recursively under the root.
+        images: dict[str, Path] = {}
+        image_dirs: set[Path] = set()
+        for p in self.root.rglob("*"):
+            if p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES:
+                stem = p.stem.lower()
+                if stem in images and images[stem].parent != p.parent:
+                    raise RuntimeError(
+                        f"{self.name}: duplicate image stem '{p.stem}' found in "
+                        f"multiple locations:\n  - {images[stem]}\n  - {p}\n"
+                        "Each image identifier must be unique across all folders."
+                    )
+                images[stem] = p
+                image_dirs.add(p.parent)
 
         rows: list[dict[str, Any]] = []
         missing_images = 0
@@ -150,13 +150,13 @@ class PADUFES20Loader(BaseDatasetLoader):
 
         if not rows:
             raise RuntimeError(
-                f"{self.name}: metadata rows did not match any image file in "
-                f"{self.image_dir}."
+                f"{self.name}: metadata rows did not match any image file under "
+                f"{self.root}."
             )
 
         self.notes = [
             f"metadata file: {self.metadata_path.name}",
-            f"image dir: {self.image_dir.name}",
+            f"image directories discovered: {sorted([d.name for d in image_dirs])}",
             f"clinical fields available: "
             f"{[f for f in CLINICAL_FIELDS if f in frame.columns]}",
             f"metadata rows without a matching image: {missing_images}",
