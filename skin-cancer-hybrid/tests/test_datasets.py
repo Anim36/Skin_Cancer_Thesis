@@ -588,3 +588,170 @@ class TestPADUFES20Loader:
         loader = PADUFES20Loader(root=root)
         with pytest.raises(RuntimeError, match="duplicate image stem 'image'"):
             loader.build_manifest()
+
+    # ------------------------------------------------------------------
+    # patient_id grouping regressions
+    # ------------------------------------------------------------------
+    def _build_tree_with_patient_ids(self, tmp_path):
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        image_dir = root / "images"
+        image_dir.mkdir(parents=True)
+        rows = []
+        # Two patients share one lesion each (grouped by patient), plus one
+        # patient with two images and one row with no patient_id.
+        rows.append(
+            {
+                "img_id": "PAT_A_01.png",
+                "diagnostic": "MEL",
+                "patient_id": "PAT_A",
+                "age": 40,
+                "sex": "Male",
+                "localization": "face",
+                "skin_cancer_history": "no",
+            }
+        )
+        rows.append(
+            {
+                "img_id": "PAT_A_02.png",
+                "diagnostic": "NV",
+                "patient_id": "PAT_A",
+                "age": 40,
+                "sex": "Male",
+                "localization": "face",
+                "skin_cancer_history": "no",
+            }
+        )
+        rows.append(
+            {
+                "img_id": "PAT_B_01.png",
+                "diagnostic": "BCC",
+                "patient_id": "PAT_B",
+                "age": 50,
+                "sex": "Female",
+                "localization": "arm",
+                "skin_cancer_history": "yes",
+            }
+        )
+        rows.append(
+            {
+                "img_id": "PAT_C_01.png",
+                "diagnostic": "AKIEC",
+                "patient_id": "",
+                "age": 60,
+                "sex": "Male",
+                "localization": "leg",
+                "skin_cancer_history": "no",
+            }
+        )
+        for index, row in enumerate(rows):
+            cv2.imwrite(
+                str(image_dir / row["img_id"]),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+        return root
+
+    def test_patient_id_is_preserved_in_discovered_records(self, tmp_path):
+        root = self._build_tree_with_patient_ids(tmp_path)
+        loader = PADUFES20Loader(root=root)
+        frame = loader._discover()
+        assert "patient_id" in frame.columns
+        ids = set(frame["patient_id"].tolist())
+        non_nan = {x for x in ids if not (isinstance(x, float) and np.isnan(x))}
+        assert non_nan == {"PAT_A", "PAT_B"}
+
+    def test_manifest_groups_by_patient_when_ids_available(self, tmp_path):
+        root = self._build_tree_with_patient_ids(tmp_path)
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        patients = {
+            record.group_id
+            for record in manifest.records
+            if record.group_type == "patient"
+        }
+        assert "pad_ufes20_patient_PAT_A" in patients
+        assert "pad_ufes20_patient_PAT_B" in patients
+
+    def test_same_patient_shares_group_id(self, tmp_path):
+        root = self._build_tree_with_patient_ids(tmp_path)
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        # original_id keeps the file extension (e.g. "PAT_A_01.png").
+        pat_a_records = [
+            record
+            for record in manifest.records
+            if record.original_id in {"PAT_A_01.png", "PAT_A_02.png"}
+        ]
+        assert len(pat_a_records) == 2
+        assert pat_a_records[0].group_id == pat_a_records[1].group_id
+        assert pat_a_records[0].group_type == "patient"
+        assert pat_a_records[1].group_type == "patient"
+
+    def test_different_patients_have_different_group_ids(self, tmp_path):
+        root = self._build_tree_with_patient_ids(tmp_path)
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        pat_a = [r for r in manifest.records if r.original_id == "PAT_A_01.png"][0]
+        pat_b = [r for r in manifest.records if r.original_id == "PAT_B_01.png"][0]
+        assert pat_a.group_id != pat_b.group_id
+
+    def test_blank_patient_id_falls_back_to_lesion_grouping(self, tmp_path):
+        root = self._build_tree_with_patient_ids(tmp_path)
+        loader = PADUFES20Loader(root=root)
+        manifest = loader.build_manifest()
+        pat_c = [r for r in manifest.records if r.original_id == "PAT_C_01.png"][0]
+        assert pat_c.group_type == "lesion"
+        assert pat_c.group_id == "pad_ufes20_lesion_PAT_C_01.png"
+
+    def test_use_metadata_false_does_not_change_grouping(self, tmp_path):
+        root = self._build_tree_with_patient_ids(tmp_path)
+        loader = PADUFES20Loader(root=root, use_metadata=False)
+        manifest = loader.build_manifest()
+        pat_a_records = [
+            record
+            for record in manifest.records
+            if record.original_id in {"PAT_A_01.png", "PAT_A_02.png"}
+        ]
+        assert len(pat_a_records) == 2
+        assert pat_a_records[0].group_id == pat_a_records[1].group_id
+        assert pat_a_records[0].group_type == "patient"
+        assert not all(record.has_metadata for record in manifest.records)
+
+    def test_pad_scc_exclusion_unchanged_with_patient_ids(self, tmp_path):
+        """SCC exclusion and PAD label mapping are unchanged by the patient_id fix."""
+        import cv2
+
+        root = tmp_path / "pad_ufes20"
+        image_dir = root / "images"
+        image_dir.mkdir(parents=True)
+        rows = []
+        for index, code in enumerate(["NEV", "SCC", "ACK"]):
+            image_id = f"PAT_{1000 + index}.png"
+            cv2.imwrite(
+                str(image_dir / image_id),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+            rows.append(
+                {
+                    "img_id": image_id,
+                    "diagnostic": code,
+                    "patient_id": f"PAT_{1000 + index}",
+                    "age": 40 + index,
+                    "sex": "Male",
+                    "localization": "face",
+                    "skin_cancer_history": "no",
+                }
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+
+        loader = PADUFES20Loader(root=root, include_scc=False)
+        manifest = loader.build_manifest()
+        assert len(manifest) == 3
+        native = {record.native_label for record in manifest.records}
+        assert native == {"NEV", "SCC", "ACK"}
+        scc_records = [r for r in manifest.records if r.native_label == "SCC"]
+        assert len(scc_records) == 1
+        assert scc_records[0].unified_label_valid is False
+        assert scc_records[0].class_index == -1

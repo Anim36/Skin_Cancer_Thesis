@@ -146,6 +146,12 @@ class PADUFES20Loader(BaseDatasetLoader):
             for field in CLINICAL_FIELDS:
                 if field in frame.columns:
                     record[field] = row[field]
+            # Preserve patient id so that images of the same patient group
+            # together at split time, even when they show different lesions.
+            for column in self.patient_id_columns:
+                if column in frame.columns:
+                    record["patient_id"] = row[column]
+                    break
             rows.append(record)
 
         if not rows:
