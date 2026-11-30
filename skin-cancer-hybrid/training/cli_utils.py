@@ -98,6 +98,15 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
         help="Use the 8-class label space so that SCC samples are used too.",
     )
     parser.add_argument(
+        "--v3-manifest",
+        type=str,
+        default=None,
+        help=(
+            "Path to a V3 audited master manifest CSV. "
+            "Mutually exclusive with --audited-manifest."
+        ),
+    )
+    parser.add_argument(
         "--only",
         nargs="*",
         default=None,

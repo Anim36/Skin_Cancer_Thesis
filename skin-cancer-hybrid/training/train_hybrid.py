@@ -17,6 +17,7 @@ from data.pipeline import (
     build_dataloaders,
     prepare_data,
     prepare_data_from_audited_manifest,
+    prepare_data_from_v3_manifest,
 )
 from models.hybrid_model import (
     HybridModelConfig,
@@ -144,9 +145,26 @@ def main() -> int:
                         "and split generation."
                     ),
                 },
-            )
+            ),
+            (
+                ("--v3-manifest",),
+                {
+                    "type": str,
+                    "default": None,
+                    "help": (
+                        "Use a V3 audited master manifest CSV. "
+                        "Mutually exclusive with --audited-manifest."
+                    ),
+                },
+            ),
         ],
     )
+
+    if args.audited_manifest and args.v3_manifest:
+        print_banner(
+            "error: --audited-manifest and --v3-manifest are mutually exclusive"
+        )
+        return 1
 
     config = build_config_from_args(args)
 
@@ -182,6 +200,22 @@ def main() -> int:
 
         logger.info(
             "AUDITED MODE: using existing split verbatim; "
+            "no re-harmonization, deduplication or re-splitting."
+        )
+
+    elif args.v3_manifest:
+        manifest_path = Path(args.v3_manifest).resolve()
+
+        if not manifest_path.is_file():
+            logger.error("V3 manifest not found: %s", manifest_path)
+            return 1
+
+        logger.info("loading V3 manifest: %s", manifest_path)
+
+        prepared = prepare_data_from_v3_manifest(config, str(manifest_path))
+
+        logger.info(
+            "V3 MODE: using existing V3 split verbatim; "
             "no re-harmonization, deduplication or re-splitting."
         )
 

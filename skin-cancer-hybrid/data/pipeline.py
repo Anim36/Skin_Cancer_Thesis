@@ -51,11 +51,13 @@ __all__ = [
     "PreparedData",
     "prepare_data",
     "prepare_data_from_audited_manifest",
+    "prepare_data_from_v3_manifest",
     "build_dataloaders",
     "dataset_roots_from_config",
     "AUDITED_MANIFEST_COLUMNS",
     "AUDITED_MANIFEST_DATASETS",
     "AUDITED_SPLIT_NAMES",
+    "V3_MANIFEST_COLUMNS",
 ]
 
 
@@ -419,6 +421,23 @@ def prepare_data(
         split_path=split_file,
         compatibility_report_path=compatibility_report,
     )
+
+#: Columns that the V3 master manifest must provide.
+V3_MANIFEST_COLUMNS: list[str] = [
+    "image_path",
+    "dataset",
+    "image_id",
+    "canonical_label",
+    "sha256",
+    "split_group_id",
+    "effective_split_group_id",
+    "training_eligible",
+    "review_status",
+    "split",
+]
+
+#: The datasets the V3 manifest is allowed to contain.
+V3_MANIFEST_DATASETS: tuple[str, ...] = ("HAM10000", "ISIC2018", "ISIC2019", "PAD_UFES_20")
 
 # ---------------------------------------------------------------------------
 # Audited master manifest (pre-split, leakage-safe)
@@ -953,6 +972,361 @@ def prepare_data_from_audited_manifest(
             f"{summary['unmapped']} unmapped, {summary['missing']} missing "
             f"({summary['mapped_fraction']:.1%} usable)"
         )
+
+    return PreparedData(
+        manifest=manifest_frame,
+        split_result=split_result,
+        harmonisation=harmonisation,
+        dedup=None,
+        class_names=list(class_names),
+        metadata_encoder=metadata_encoder,
+        class_weights=class_weights,
+        train_frame=train_frame,
+        val_frame=val_frame,
+        test_frame=test_frame,
+        warnings=warnings,
+        split_path=path,
+        compatibility_report_path=None,
+    )
+
+
+class V3ManifestError(ValueError):
+    """Raised when the V3 manifest violates its documented contract."""
+
+
+def _validate_v3_manifest(
+    frame: pd.DataFrame,
+    expected_classes: Sequence[str],
+    root: Path,
+) -> list[str]:
+    """Validate the V3 manifest and return the resolved class order."""
+    missing_columns = [
+        column for column in V3_MANIFEST_COLUMNS if column not in frame.columns
+    ]
+    if missing_columns:
+        raise V3ManifestError(
+            f"The V3 manifest is missing required column(s): {missing_columns}."
+        )
+
+    if len(frame) == 0:
+        raise V3ManifestError("The V3 manifest is empty.")
+
+    # -- eligibility and review status -------------------------------------
+    eligible_mask = (
+        frame["training_eligible"].astype(str).str.strip().str.lower().isin({"true", "1"})
+        & (frame["review_status"].astype(str).str.strip() == "OK")
+    )
+    ineligible_count = int((~eligible_mask).sum())
+    if ineligible_count > 0:
+        raise V3ManifestError(
+            f"{ineligible_count} record(s) in the V3 manifest are not training-eligible "
+            f"or have review_status != 'OK'."
+        )
+
+    # -- class space -------------------------------------------------------
+    expected = [str(code) for code in expected_classes]
+    if not expected or len(set(expected)) != len(expected):
+        raise V3ManifestError(
+            f"The expected class order must be a non-empty list of unique codes, "
+            f"got {expected}."
+        )
+
+    labels = frame["canonical_label"].astype(str).str.strip()
+    blank = frame[labels == ""]
+    if len(blank):
+        raise V3ManifestError(
+            f"{len(blank)} record(s) carry an empty canonical_label."
+        )
+
+    observed = sorted(set(labels.tolist()))
+    if observed != sorted(expected):
+        missing = sorted(set(expected) - set(observed))
+        unexpected = sorted(set(observed) - set(expected))
+        raise V3ManifestError(
+            f"The canonical class set of the V3 manifest does not match the "
+            f"expected {len(expected)}-class taxonomy "
+            f"(missing: {missing}, unexpected: {unexpected})."
+        )
+
+    # -- datasets ----------------------------------------------------------
+    datasets = sorted(set(frame["dataset"].astype(str).str.strip().tolist()))
+    unexpected_datasets = [
+        name for name in datasets if name not in V3_MANIFEST_DATASETS
+    ]
+    if unexpected_datasets:
+        raise V3ManifestError(
+            f"The V3 manifest may only contain valid datasets; found {unexpected_datasets}."
+        )
+
+    # -- identifiers -------------------------------------------------------
+    for column, label in (
+        ("image_id", "image_id"),
+        ("image_path", "image_path"),
+        ("sha256", "sha256"),
+        ("effective_split_group_id", "effective_split_group_id"),
+    ):
+        blank = frame[frame[column].astype(str).str.strip() == ""]
+        if len(blank):
+            raise V3ManifestError(
+                f"{len(blank)} record(s) carry an empty {label}."
+            )
+
+    _require_unique(frame, "image_id", "image_id")
+    _require_unique(frame, "image_path", "image_path")
+
+    # -- splits ------------------------------------------------------------
+    splits = frame["split"].astype(str).str.strip()
+    blank = frame[splits == ""]
+    if len(blank):
+        raise V3ManifestError(
+            f"{len(blank)} record(s) carry an empty split."
+        )
+    unknown_splits = sorted(set(splits.tolist()) - set(AUDITED_SPLIT_NAMES))
+    if unknown_splits:
+        raise V3ManifestError(
+            f"Unknown split name(s) {unknown_splits}; expected one of "
+            f"{list(AUDITED_SPLIT_NAMES)}."
+        )
+
+    # -- leakage -----------------------------------------------------------
+    # sha256 policy runs before the group check so that a content hash that
+    # straddles splits is reported as leakage (case 3) even when the group id
+    # is shared.
+    sha256_frame = frame.assign(split=splits)
+    for sha, subset in sha256_frame.groupby("sha256"):
+        groups = set(
+            subset["effective_split_group_id"].astype(str).str.strip().tolist()
+        )
+        sha_splits = set(subset["split"].astype(str).str.strip().tolist())
+        labels = set(subset["canonical_label"].astype(str).str.strip().tolist())
+        if len(groups) > 1:
+            raise V3ManifestError(
+                f"sha256 {sha} appears across {len(groups)} effective_split_group_id "
+                f"value(s) ({sorted(groups)[:3]}); a content hash is tied to one "
+                f"lesion group."
+            )
+        if len(sha_splits) > 1:
+            raise V3ManifestError(
+                f"Leakage detected: sha256 {sha} spans more than one split "
+                f"({sorted(sha_splits)})."
+            )
+        if len(labels) > 1:
+            raise V3ManifestError(
+                f"Conflicting canonical labels for sha256 {sha}: {sorted(labels)}."
+            )
+
+    # effective_split_group_id must stay in a single split (no group straddles
+    # splits).
+    _require_single_split(
+        sha256_frame, "effective_split_group_id", "effective_split_group_id"
+    )
+
+    # -- images on disk ----------------------------------------------------
+    missing_files: list[str] = []
+    for raw in frame["image_path"].astype(str).tolist():
+        if not _resolve_manifest_path(raw, root).exists():
+            missing_files.append(raw)
+            if len(missing_files) >= 5:
+                break
+    if missing_files:
+        raise V3ManifestError(
+            f"{len(missing_files)} image file(s) referenced by the V3 manifest "
+            f"do not exist (examples: {missing_files[:5]})."
+        )
+
+    return expected
+
+
+def prepare_data_from_v3_manifest(
+    config: Any,
+    manifest_path: str | Path,
+    expected_classes: Sequence[str] = UNIFIED_CLASSES,
+) -> PreparedData:
+    """Prepare the training data from a V3 audited master manifest."""
+    path = Path(manifest_path).expanduser()
+    if not path.exists():
+        raise FileNotFoundError(f"V3 manifest not found: {path}")
+
+    root = _project_root_from_config(config)
+    frame = pd.read_csv(path, keep_default_na=False, dtype=str)
+
+    class_names = _validate_v3_manifest(frame, expected_classes, root)
+    class_index_of = {code: index for index, code in enumerate(class_names)}
+
+    warnings: list[str] = []
+
+    dataset_roots: dict[str, Path] = {}
+    for dataset, subset in frame.groupby("dataset"):
+        dataset_roots[str(dataset)] = Path(
+            _dataset_root_from_paths(
+                subset["image_path"].astype(str).tolist(), str(dataset), root
+            )
+        )
+
+    adapted = pd.DataFrame()
+    adapted["sample_id"] = (
+        frame["dataset"].astype(str).str.strip()
+        + ":"
+        + frame["image_id"].astype(str).str.strip()
+    )
+    adapted["dataset"] = frame["dataset"].astype(str).str.strip()
+    adapted["image_path"] = [
+        str(_resolve_manifest_path(raw, root))
+        for raw in frame["image_path"].astype(str).tolist()
+    ]
+    adapted["relative_path"] = [
+        _relative_to_dataset_root(
+            str(_resolve_manifest_path(raw, root)),
+            dataset_roots[str(dataset)],
+        )
+        for raw, dataset in zip(
+            frame["image_path"].astype(str).tolist(),
+            frame["dataset"].astype(str).tolist(),
+        )
+    ]
+    adapted["image_path_source"] = frame["image_path"].astype(str).str.strip()
+    adapted["original_id"] = frame["image_id"].astype(str).str.strip()
+    adapted["native_label"] = frame["canonical_label"].astype(str).str.strip()
+    adapted["native_label_norm"] = adapted["native_label"].str.lower()
+    adapted["unified_label"] = frame["canonical_label"].astype(str).str.strip()
+    adapted["unified_label_valid"] = True
+    adapted["class_index"] = [
+        class_index_of[str(label).strip()]
+        for label in frame["canonical_label"].tolist()
+    ]
+    adapted["group_id"] = frame["effective_split_group_id"].astype(str).str.strip()
+    adapted["group_type"] = "lesion"
+    adapted["source"] = (
+        frame["dataset"].astype(str).str.strip()
+        + ":"
+        + frame["image_path"].astype(str).str.strip()
+    )
+    adapted["split"] = [
+        _AUDITED_SPLIT_TO_INTERNAL[str(value).strip()]
+        for value in frame["split"].tolist()
+    ]
+
+    # Preserve provenance columns
+    adapted["effective_split_group_id"] = frame["effective_split_group_id"].astype(str).str.strip()
+    adapted["split_group_id"] = frame["split_group_id"].astype(str).str.strip()
+    adapted["canonical_label"] = frame["canonical_label"].astype(str).str.strip()
+    adapted["sha256"] = frame["sha256"].astype(str).str.strip()
+    adapted["training_eligible"] = frame["training_eligible"].astype(str).str.strip()
+    adapted["review_status"] = frame["review_status"].astype(str).str.strip()
+    adapted["split_audited"] = frame["split"].astype(str).str.strip()
+
+    manifest_frame = ManifestSchema.normalise(adapted)
+
+    join_result = join_metadata(manifest_frame, root)
+    manifest_frame = join_result.frame
+    metadata_records = join_result.records
+
+    import json as _json
+
+    manifest_frame["metadata"] = [
+        _json.dumps(record, sort_keys=True) for record in metadata_records
+    ]
+    manifest_frame["has_metadata"] = [
+        bool(flag) for flag in metadata_presence(metadata_records)
+    ]
+
+    train_frame = manifest_frame[manifest_frame["split"] == "train"].reset_index(drop=True)
+    val_frame = manifest_frame[manifest_frame["split"] == "val"].reset_index(drop=True)
+    test_frame = manifest_frame[manifest_frame["split"] == "test"].reset_index(drop=True)
+
+    if len(train_frame) == 0:
+        raise V3ManifestError("The V3 manifest contains no training record.")
+    if len(val_frame) == 0:
+        raise V3ManifestError("The V3 manifest contains no validation record.")
+
+    weighting = config.get("training.class_weighting", {}) or {}
+    strategy = str(weighting.get("strategy", "effective_number"))
+    beta = float(weighting.get("beta", 0.999))
+    cap = float(weighting.get("cap", 10.0))
+    normalize = bool(weighting.get("normalize_weights", True))
+
+    train_labels = [int(value) for value in train_frame["class_index"].tolist()]
+    class_weights = None
+    if train_labels:
+        from models.losses import compute_class_weights
+
+        class_weights = compute_class_weights(
+            train_labels,
+            num_classes=len(class_names),
+            strategy=strategy,
+            beta=beta,
+            cap=cap,
+            normalize=normalize,
+        )
+
+    compatibilities: list[DatasetCompatibility] = []
+    for dataset, subset in manifest_frame.groupby("dataset"):
+        class_counts: dict[str, int] = {}
+        for label, number in subset["unified_label"].value_counts().items():
+            class_counts[str(label)] = int(number)
+        compatibilities.append(
+            DatasetCompatibility(
+                dataset=str(dataset),
+                available=True,
+                num_samples=len(subset),
+                native_classes=sorted(set(subset["native_label"].tolist())),
+                mapped_classes=sorted(set(subset["unified_label"].tolist())),
+                excluded_classes=[],
+                unmapped_classes=[],
+                class_counts=dict(
+                    sorted(class_counts.items(), key=lambda kv: -kv[1])
+                ),
+                excluded_counts={},
+                has_metadata=False,
+                metadata_fields=[],
+                notes=["Loaded from V3 audited master manifest."],
+                root=str(dataset_roots.get(str(dataset), root)),
+            )
+        )
+
+    harmonisation = HarmonisationResult(
+        frame=manifest_frame,
+        compatibilities=compatibilities,
+        label_mappings={},
+        class_list=list(class_names),
+        warnings=["Harmonisation performed by V3 pipeline."],
+    )
+
+    split_result = SplitResult(
+        frame=manifest_frame,
+        assignments={
+            str(sample_id): str(split)
+            for sample_id, split in zip(
+                manifest_frame["sample_id"], manifest_frame["split"]
+            )
+        },
+        group_assignments={
+            str(group_id): str(split)
+            for group_id, split in zip(
+                manifest_frame["group_id"], manifest_frame["split"]
+            )
+        },
+        warnings=[],
+    )
+
+    warnings.append(f"V3 manifest loaded from {path} - {len(manifest_frame)} records.")
+
+    metadata_config = MetadataConfig.from_config(config)
+    metadata_encoder: MetadataEncoder | None = None
+
+    train_metadata_records = [
+        record
+        for record, split in zip(metadata_records, manifest_frame["split"])
+        if str(split) == "train"
+    ]
+
+    has_any_metadata = any(
+        metadata_presence([record])[0] for record in train_metadata_records
+    )
+
+    if has_any_metadata:
+        metadata_encoder = MetadataEncoder(metadata_config)
+        metadata_encoder.fit(train_metadata_records)
 
     return PreparedData(
         manifest=manifest_frame,
