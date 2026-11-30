@@ -79,6 +79,54 @@ def build_trainer_config(config, run_dir: Path, args) -> TrainerConfig:
     )
 
 
+def get_valid_class_counts(frame, split_name: str, logger) -> dict[str, int]:
+    """Count only rows with valid unified seven-class labels.
+
+    The harmonized manifest provides:
+      - unified_label
+      - unified_label_valid
+
+    Invalid labels (for example, SCC when excluded) are not counted.
+    """
+    required_columns = {"unified_label", "unified_label_valid"}
+    missing_columns = required_columns.difference(frame.columns)
+
+    if missing_columns:
+        raise KeyError(
+            f"{split_name} split is missing required columns: "
+            f"{sorted(missing_columns)}. "
+            f"Available columns: {list(frame.columns)}"
+        )
+
+    valid_mask = (
+        frame["unified_label_valid"]
+        .astype(str)
+        .str.strip()
+        .str.lower()
+        .isin({"true", "1"})
+    )
+
+    counts = (
+        frame.loc[valid_mask, "unified_label"]
+        .dropna()
+        .astype(str)
+        .value_counts()
+        .to_dict()
+    )
+
+    invalid_count = int((~valid_mask).sum())
+
+    logger.info(
+        "%s class counts: %s | valid=%d invalid=%d",
+        split_name,
+        counts,
+        int(valid_mask.sum()),
+        invalid_count,
+    )
+
+    return {str(label): int(count) for label, count in counts.items()}
+
+
 def main() -> int:
     print_banner("Hybrid skin-lesion classification training")
 
@@ -99,6 +147,7 @@ def main() -> int:
             )
         ],
     )
+
     config = build_config_from_args(args)
 
     run_dir = make_run_directory(config, "hybrid")
@@ -113,29 +162,35 @@ def main() -> int:
         seed,
         deterministic=bool(config.get("project.deterministic", True)),
     )
+
     logger.info("seed=%d output=%s", seed, run_dir)
 
     # -- data ---------------------------------------------------------------
     if args.audited_manifest:
         manifest_path = Path(args.audited_manifest).resolve()
+
         if not manifest_path.is_file():
             logger.error("Audited manifest not found: %s", manifest_path)
             return 1
 
         logger.info("loading audited manifest: %s", manifest_path)
+
         prepared = prepare_data_from_audited_manifest(
             config,
             str(manifest_path),
         )
+
         logger.info(
             "AUDITED MODE: using existing split verbatim; "
             "no re-harmonization, deduplication or re-splitting."
         )
+
     else:
         logger.warning(
             "RAW DATA MODE: prepare_data() will process datasets and "
             "derive/reuse splits. This is not the audited primary experiment."
         )
+
         prepared = prepare_data(
             config,
             datasets=args.datasets,
@@ -169,21 +224,34 @@ def main() -> int:
         len(prepared.test_frame),
         len(prepared.manifest),
     )
+
     logger.info("class names (head order): %s", prepared.class_names)
 
-    for split_name, frame in (
-        ("train", prepared.train_frame),
-        ("validation", prepared.val_frame),
-        ("test", prepared.test_frame),
-    ):
-        counts = frame["canonical_label"].value_counts().to_dict()
-        logger.info("%s class counts: %s", split_name, counts)
+    # -- class distribution -------------------------------------------------
+    try:
+        for split_name, frame in (
+            ("train", prepared.train_frame),
+            ("validation", prepared.val_frame),
+            ("test", prepared.test_frame),
+        ):
+            get_valid_class_counts(frame, split_name, logger)
 
+    except KeyError as exc:
+        logger.error("Invalid prepared manifest schema: %s", exc)
+        return 1
+
+    # -- dataloaders --------------------------------------------------------
     sampler_setting = config.get("training.sampler", None)
     use_sampler = sampler_setting in ("weighted_random", "weighted", True)
+
     if use_sampler:
         logger.info("WeightedRandomSampler ENABLED for training")
-    train_loader, val_loader, _ = build_dataloaders(prepared, config, use_sampler=use_sampler)
+
+    train_loader, val_loader, _ = build_dataloaders(
+        prepared,
+        config,
+        use_sampler=use_sampler,
+    )
 
     # -- model --------------------------------------------------------------
     metadata_dim = (
@@ -196,6 +264,7 @@ def main() -> int:
         config,
         num_classes=prepared.num_classes,
     )
+
     model_config.metadata_dim = metadata_dim
     model_config.use_metadata = bool(metadata_dim > 0)
 
@@ -257,6 +326,7 @@ def main() -> int:
     )
 
     summary = trainer.fit(resume_from=args.resume)
+
     logger.info(
         "training finished | best metric %.4f",
         summary["best_metric"],
@@ -277,9 +347,11 @@ def main() -> int:
         "best checkpoint: %s",
         summary["best_checkpoint"],
     )
+
     logger.info(
         "Test evaluation must be performed separately after model selection."
     )
+
     return 0
 
 

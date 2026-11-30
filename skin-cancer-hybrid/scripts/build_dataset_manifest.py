@@ -13,14 +13,16 @@ ISIC19_META = RAW / "isic2019" / "ISIC_2019_Training_Metadata.csv"
 SHA_FILE = REPORT / "image_sha256_inventory.csv"
 
 TARGET_CLASSES = ["MEL", "NV", "BCC", "AKIEC", "BKL", "DF", "VASC"]
-ISIC19_ALLOWED = {"MEL", "NV", "BCC", "BKL", "DF", "VASC"}
+ISIC19_ALLOWED = {"MEL", "NV", "BCC", "AK", "BKL", "DF", "VASC"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 def normalize_id(value):
     return str(value).strip().upper()
 
 def normalize_path(value):
-    return str(value).replace("/", "\\").lower()
+    normalized = str(value).replace("/", "\\").strip().lower()
+    normalized = normalized.removeprefix("data\\raw\\")
+    return normalized
 
 def index_images(folder):
     result = {}
@@ -180,7 +182,8 @@ for _, r in isic19.iterrows():
     path = select_image(paths)
     isic19_rows.append(
         make_row(
-            path, "ISIC2019", image_id, label, label,
+            path, "ISIC2019", image_id, label,
+            "AKIEC" if label == "AK" else label,
             lesion_id=r["lesion_id"]
         )
     )
@@ -199,8 +202,14 @@ if SHA_FILE.exists():
     manifest["sha256"] = manifest["path_key"].map(sha_map)
     manifest.drop(columns=["path_key"], inplace=True)
 
-manifest_file = REPORT / "master_dataset_manifest.csv"
-exclusion_file = REPORT / "master_dataset_exclusions.csv"
+manifest_file = REPORT / "master_dataset_manifest_ak_mapping_v2.csv"
+exclusion_file = REPORT / "master_dataset_exclusions_ak_mapping_v2.csv"
+
+if manifest_file.exists() or exclusion_file.exists():
+    raise FileExistsError(
+        "Versioned AK mapping output already exists. "
+        "Preserving it; choose a new versioned filename before running."
+    )
 
 manifest.to_csv(manifest_file, index=False)
 exclusion_df.to_csv(exclusion_file, index=False)
@@ -237,3 +246,5 @@ print(manifest_file)
 print(exclusion_file)
 
 print("\nMANIFEST BUILD COMPLETE.")
+
+

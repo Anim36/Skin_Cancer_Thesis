@@ -105,7 +105,7 @@ DEFAULT_ALIASES: dict[str, list[str]] = {
     "AKIEC": ["akiec", "akiiec", "actinic keratosis", "actinic keratoses",
               "intraepithelial carcinoma", "bowen disease",
               "actinic keratosis / intraepithelial carcinoma",
-              "actinic keratosis-intraepithelial carcinoma", "ack"],
+              "actinic keratosis-intraepithelial carcinoma", "ack", "ak"],
     "BKL": ["bkl", "benign keratosis", "benign keratosis-like lesions",
             "benign keratosis-like lesion", "solar lentigo", "lentigo",
             "benign keratosis-like lesions", "sek", "seborrheic keratosis"],
