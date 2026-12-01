@@ -114,6 +114,34 @@ class TestMetadataEncoder:
         assert cleaned["sex"] == MISSING_TOKEN
         assert cleaned["localization"] == MISSING_TOKEN
 
+    def test_field_aliases_mapping(self):
+        config = MetadataConfig(
+            numerical=["age"],
+            categorical=["localization"],
+            field_aliases={"region": "localization"},
+        )
+        encoder = MetadataEncoder(config)
+        # Train with records using the canonical field
+        records = [
+            {"age": 40, "localization": "face"},
+            {"age": 55, "localization": "trunk"},
+        ]
+        encoder.fit(records)
+
+        # Transform with a record using the alias
+        record_with_alias = {"age": 60, "region": "face"}
+        vector = encoder.transform(record_with_alias)
+        assert np.isfinite(vector).all()
+
+        # Verify that "region" was used for "localization"
+        values = encode_metadata_row(
+            record_with_alias,
+            config.numerical,
+            config.categorical,
+            aliases=config.field_aliases,
+        )
+        assert values["localization"] == "face"
+
     def test_summary_is_serialisable(self, records):
         encoder = MetadataEncoder(MetadataConfig())
         encoder.fit(records)

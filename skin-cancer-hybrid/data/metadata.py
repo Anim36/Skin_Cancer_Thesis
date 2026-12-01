@@ -409,8 +409,10 @@ def _clean_string(value: Any) -> str:
     if isinstance(value, float) and np.isnan(value):
         return MISSING_TOKEN
     text = str(value).strip()
-    if not text or text.lower() in {"nan", "none", "null", "na", "n/a", "unknown"}:
+    if not text or text.lower() in {"nan", "none", "null", "na", "n/a"}:
         return MISSING_TOKEN
+    if text.lower() in {"unknown", "unk"}:
+        return UNKNOWN_TOKEN
     return text
 
 

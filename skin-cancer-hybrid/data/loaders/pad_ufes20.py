@@ -64,8 +64,6 @@ class PADUFES20Loader(BaseDatasetLoader):
     metadata_columns = CLINICAL_FIELDS
 
     #: Canonical field names -> native column aliases in PAD-UFES-20 metadata.
-    #: The official distribution may ship ``gender``/``region`` instead of the
-    #: canonical ``sex``/``localization`` names; they are remapped below.
     METADATA_FIELD_ALIASES = {
         "age": ("age",),
         "sex": ("sex", "gender"),

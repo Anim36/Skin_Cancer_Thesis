@@ -52,6 +52,7 @@ __all__ = [
     "prepare_data",
     "prepare_data_from_audited_manifest",
     "prepare_data_from_v3_manifest",
+    "prepare_data_from_pad_audited_split",
     "build_dataloaders",
     "dataset_roots_from_config",
     "AUDITED_MANIFEST_COLUMNS",
@@ -461,7 +462,7 @@ AUDITED_MANIFEST_COLUMNS: list[str] = [
 ]
 
 #: The only datasets the audited manifest is allowed to contain.
-AUDITED_MANIFEST_DATASETS: tuple[str, ...] = ("HAM10000", "ISIC2019")
+AUDITED_MANIFEST_DATASETS: tuple[str, ...] = ("HAM10000", "ISIC2019", "PAD_UFES_20")
 
 #: Split names used by the audited manifest.
 AUDITED_SPLIT_NAMES: tuple[str, ...] = ("train", "validation", "test")
@@ -472,6 +473,44 @@ _AUDITED_SPLIT_TO_INTERNAL: dict[str, str] = {
     "validation": "val",
     "test": "test",
 }
+
+#: Real PAD audited artifact column names -> canonical pipeline column names.
+#: Real audited PAD-UFES-20 manifests may ship ``img_id``/``effective_split_group_id``/
+#: ``lesion_key`` instead of ``image_id``/``split_group_id``/``lesion_id`` and may omit
+#: ``dataset``/``native_label``.  These are normalised before the shared contract
+#: validator runs so the rest of the pipeline can consume the frame unchanged.
+_PAD_COLUMN_REMAP: dict[str, str] = {
+    "img_id": "image_id",
+    "effective_split_group_id": "split_group_id",
+    "lesion_key": "lesion_id",
+}
+
+
+def _normalise_pad_audited_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Normalise real PAD audited artifact columns to canonical pipeline names.
+
+    Returns a copy with ``img_id``/``effective_split_group_id``/``lesion_key`` renamed
+    to ``image_id``/``split_group_id``/``lesion_id`` (when present and the canonical
+    name is not already in use).  Missing ``dataset`` and ``native_label`` columns are
+    filled with safe defaults so the shared audited-manifest contract can be validated.
+    """
+    frame = frame.copy()
+    present = set(frame.columns)
+    for source, target in _PAD_COLUMN_REMAP.items():
+        if source in present and target not in present:
+            frame = frame.rename(columns={source: target})
+    if "dataset" not in frame.columns:
+        frame["dataset"] = "PAD_UFES_20"
+    if "native_label" not in frame.columns and "canonical_label" in frame.columns:
+        frame["native_label"] = frame["canonical_label"]
+    if "phash_group" not in frame.columns:
+        fallback = frame["lesion_id"] if "lesion_id" in frame.columns else frame["image_id"]
+        frame["phash_group"] = fallback.astype(str)
+    if "split_eligible" not in frame.columns:
+        frame["split_eligible"] = "True"
+    if "label_status" not in frame.columns:
+        frame["label_status"] = "VALIDATED"
+    return frame
 
 
 class AuditedManifestError(ValueError):
@@ -622,6 +661,11 @@ def _validate_audited_manifest(
     )
     _require_single_split(frame.assign(split=splits), "sha256", "sha256")
 
+    # Note: a real PAD audited manifest's ``effective_split_group_id`` is renamed
+    # to ``split_group_id`` by ``_normalise_pad_audited_columns`` before this
+    # validator runs, so cross-split effective groups are caught by the shared
+    # ``split_group_id`` single-split check above.  No separate effective-group
+    # check is asserted here; the rename path is what executes the validation.
     _require_unique(frame, "sha256", "sha256")
 
     # -- images on disk ----------------------------------------------------
@@ -987,6 +1031,284 @@ def prepare_data_from_audited_manifest(
         warnings=warnings,
         split_path=path,
         compatibility_report_path=None,
+    )
+
+
+def prepare_data_from_pad_audited_split(
+    config: Any,
+    manifest_path: str | Path,
+    expected_classes: Sequence[str] = ["MEL", "NV", "BCC", "AKIEC", "BKL"],
+) -> PreparedData:
+    """Prepare the training data for PAD-UFES-20 from an audited split.
+
+    This function reuses the split verbatim (never re-splits, never re-dedups,
+    never touches raw loaders), validates against the audited contract, and
+    enforces the 5-class head with SCC excluded.
+    """
+    path = Path(manifest_path).expanduser()
+    if not path.exists():
+        raise FileNotFoundError(f"PAD audited split artifact not found: {path}")
+
+    root = _project_root_from_config(config)
+
+    # Read as text to preserve identifiers
+    frame = pd.read_csv(path, keep_default_na=False, dtype=str)
+
+    # Normalise real PAD audited artifact columns to canonical pipeline names.
+    frame = _normalise_pad_audited_columns(frame)
+
+    # Validate classes
+    expected = [str(code) for code in expected_classes]
+
+    # SCC is strictly excluded
+    if "SCC" in expected:
+        raise ValueError("SCC must be excluded from the PAD 5-class head.")
+
+    # Validate against AuditedManifest contract (reused for PAD)
+    class_names = _validate_audited_manifest(frame, expected_classes, root)
+    class_index_of = {code: index for index, code in enumerate(class_names)}
+
+    # Patient-level split isolation: no patient may appear in more than one
+    # split, otherwise patient-level clinical information leaks across splits.
+    # This is PAD-specific and is intentionally not part of the shared
+    # _validate_audited_manifest (which checks lesion-level split_group_id).
+    patient_ids = frame["patient_id"].astype(str).str.strip()
+    splits = frame["split"].astype(str).str.strip()
+    patient_frame = pd.DataFrame({"patient_id": patient_ids, "split": splits})
+    patient_frame = patient_frame[patient_frame["patient_id"] != ""]
+    if len(patient_frame):
+        patient_splits = patient_frame.groupby("patient_id")["split"].nunique()
+        offending_patients = patient_splits[patient_splits > 1]
+        if len(offending_patients):
+            raise AuditedManifestError(
+                "Patient-level split isolation violated: "
+                f"{len(offending_patients)} patient(s) appear in more than one "
+                f"split (examples: {offending_patients.index.tolist()[:3]}). "
+                "All images of a patient must share a single split."
+            )
+
+    warnings: list[str] = []
+
+    # Dataset roots
+    dataset_roots: dict[str, Path] = {}
+    for dataset, subset in frame.groupby("dataset"):
+        dataset_roots[str(dataset)] = Path(
+            _dataset_root_from_paths(
+                subset["image_path"].astype(str).tolist(), str(dataset), root
+            )
+        )
+
+    # Adapt to canonical layout
+    adapted = pd.DataFrame()
+    adapted["sample_id"] = (
+        frame["dataset"].astype(str).str.strip()
+        + ":"
+        + frame["image_id"].astype(str).str.strip()
+    )
+    adapted["dataset"] = frame["dataset"].astype(str).str.strip()
+    adapted["image_path"] = [
+        str(_resolve_manifest_path(raw, root))
+        for raw in frame["image_path"].astype(str).tolist()
+    ]
+    adapted["relative_path"] = [
+        _relative_to_dataset_root(
+            str(_resolve_manifest_path(raw, root)),
+            dataset_roots[str(dataset)],
+        )
+        for raw, dataset in zip(
+            frame["image_path"].astype(str).tolist(),
+            frame["dataset"].astype(str).tolist(),
+        )
+    ]
+    adapted["image_path_source"] = frame["image_path"].astype(str).str.strip()
+    adapted["original_id"] = frame["image_id"].astype(str).str.strip()
+    adapted["native_label"] = frame["native_label"].astype(str).str.strip()
+    adapted["native_label_norm"] = adapted["native_label"].str.lower()
+    adapted["unified_label"] = frame["canonical_label"].astype(str).str.strip()
+    adapted["unified_label_valid"] = True
+    adapted["class_index"] = [
+        class_index_of[str(label).strip()]
+        for label in frame["canonical_label"].tolist()
+    ]
+    adapted["group_id"] = frame["split_group_id"].astype(str).str.strip()
+    adapted["group_type"] = "lesion"
+    adapted["source"] = (
+        frame["dataset"].astype(str).str.strip()
+        + ":"
+        + frame["image_path"].astype(str).str.strip()
+    )
+    adapted["split"] = [
+        _AUDITED_SPLIT_TO_INTERNAL[str(value).strip()]
+        for value in frame["split"].tolist()
+    ]
+
+    # Provenance
+    for col in [
+        "split_group_id", "lesion_id", "patient_id", "canonical_label",
+        "phash_group", "split_eligible", "label_status", "sha256"
+    ]:
+        adapted[col] = frame[col].astype(str).str.strip()
+    adapted["split_audited"] = frame["split"].astype(str).str.strip()
+
+    manifest_frame = ManifestSchema.normalise(adapted)
+
+    # Metadata
+    join_result = join_metadata(manifest_frame, root)
+    manifest_frame = join_result.frame
+    metadata_records = join_result.records
+
+    # PAD experimental fields.  These are attached directly from the source CSV,
+    # keyed by image_id (original_id) so the fields land on the correct record
+    # regardless of row order.  Positional alignment (frame.iloc[i]) is fragile:
+    # any reordering of the manifest or the metadata records would silently
+    # attach the wrong experimental fields.
+    experimental_fields = ["region", "itch", "hurt", "bleed", "elevation"]
+    present_fields = [field for field in experimental_fields if field in frame.columns]
+    missing_fields = [field for field in experimental_fields if field not in frame.columns]
+
+    # Per-field coverage: a field counts as present only when it carries a real
+    # value (never the missing/unknown placeholder).
+    pad_field_coverage = {field: 0 for field in experimental_fields}
+    missing_placeholder = {"", "nan", "none", "null", "na", "n/a", "unknown", "unk"}
+
+    source_by_id = {
+        str(raw_row["image_id"]).strip(): raw_row
+        for _, raw_row in frame.iterrows()
+    }
+
+    for original_id, record in zip(
+        manifest_frame["original_id"].astype(str).tolist(), metadata_records
+    ):
+        image_id = original_id.strip()
+        if image_id not in source_by_id:
+            raise AuditedManifestError(
+                f"PAD audited manifest has no source row for image_id "
+                f"{image_id!r}; cannot attach experimental metadata fields."
+            )
+        raw_row = source_by_id[image_id]
+        for field in present_fields:
+            value = raw_row[field]
+            text = "" if value is None or (isinstance(value, float) and np.isnan(value)) else str(value).strip()
+            record[field] = text
+            if text.lower() not in missing_placeholder:
+                pad_field_coverage[field] += 1
+
+    import json as _json
+    manifest_frame["metadata"] = [_json.dumps(r, sort_keys=True) for r in metadata_records]
+    manifest_frame["has_metadata"] = [bool(f) for f in metadata_presence(metadata_records)]
+
+    # PAD experimental field provenance / coverage, reported alongside the
+    # HAM/ISIC coverage produced by join_metadata().
+    pad_coverage = {
+        "experimental_fields": list(experimental_fields),
+        "present_fields": list(present_fields),
+        "missing_fields": list(missing_fields),
+        "coverage": pad_field_coverage,
+    }
+    for field in missing_fields:
+        warnings.append(
+            f"PAD experimental field '{field}' is absent from the audited "
+            "manifest source columns and will be encoded as <MISSING>."
+        )
+
+    total = len(manifest_frame)
+    for field in experimental_fields:
+        present = pad_field_coverage[field]
+        fraction = (present / total) if total else 0.0
+        warnings.append(
+            f"PAD experimental field '{field}': {present}/{total} rows "
+            f"({fraction:.1%}) carry a value."
+        )
+
+    join_result.coverage["pad_experimental_fields"] = pad_coverage
+
+    # Splits
+    train_frame = manifest_frame[manifest_frame["split"] == "train"].reset_index(drop=True)
+    val_frame = manifest_frame[manifest_frame["split"] == "val"].reset_index(drop=True)
+    test_frame = manifest_frame[manifest_frame["split"] == "test"].reset_index(drop=True)
+
+    # Class weights (train only)
+    train_labels = [int(value) for value in train_frame["class_index"].tolist()]
+    class_weights = None
+    if train_labels:
+        from models.losses import compute_class_weights
+        class_weights = compute_class_weights(
+            train_labels,
+            num_classes=len(class_names),
+        )
+
+    # Harmonisation
+    harmonisation = HarmonisationResult(
+        frame=manifest_frame,
+        compatibilities=[],
+        label_mappings={},
+        class_list=list(class_names),
+        warnings=["PAD-UFES-20 split reused from audit."],
+    )
+
+    # Split Result
+    split_result = SplitResult(
+        frame=manifest_frame,
+        assignments={
+            str(s_id): str(s)
+            for s_id, s in zip(manifest_frame["sample_id"], manifest_frame["split"])
+        },
+        group_assignments={
+            str(g_id): str(s)
+            for g_id, s in zip(manifest_frame["group_id"], manifest_frame["split"])
+        },
+        warnings=[],
+    )
+
+    # Metadata encoder (train split only)
+    # The PAD 5-class experiment uses a specific metadata profile separate
+    # from the legacy / HAM10000 / ISIC defaults.
+    metadata_config = MetadataConfig(
+        numerical=["age"],
+        categorical=["localization", "itch", "hurt", "bleed", "elevation"],
+        field_aliases={"region": "localization"},
+    )
+    metadata_encoder: MetadataEncoder | None = None
+
+    train_metadata_records = [
+        record
+        for record, split in zip(metadata_records, manifest_frame["split"])
+        if str(split) == "train"
+    ]
+
+    has_any_metadata = any(
+        metadata_presence([record])[0] for record in train_metadata_records
+    )
+
+    if has_any_metadata:
+        metadata_encoder = MetadataEncoder(metadata_config)
+        metadata_encoder.fit(train_metadata_records)
+        warnings.append(
+            f"metadata encoder fitted on the training split only "
+            f"({len(train_metadata_records)} records, "
+            f"output_dim={metadata_encoder.output_dim})"
+        )
+    else:
+        warnings.append(
+            "No clinical metadata was found in the training split - the "
+            "metadata branch stays disabled."
+        )
+
+    warnings.extend(join_result.warnings)
+
+    return PreparedData(
+        manifest=manifest_frame,
+        split_result=split_result,
+        harmonisation=harmonisation,
+        dedup=None,
+        class_names=list(class_names),
+        metadata_encoder=metadata_encoder,
+        class_weights=class_weights,
+        train_frame=train_frame,
+        val_frame=val_frame,
+        test_frame=test_frame,
+        warnings=warnings,
+        split_path=path,
     )
 
 

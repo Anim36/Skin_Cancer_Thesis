@@ -751,7 +751,59 @@ class TestPADUFES20Loader:
         assert len(manifest) == 3
         native = {record.native_label for record in manifest.records}
         assert native == {"NEV", "SCC", "ACK"}
-        scc_records = [r for r in manifest.records if r.native_label == "SCC"]
-        assert len(scc_records) == 1
-        assert scc_records[0].unified_label_valid is False
-        assert scc_records[0].class_index == -1
+
+        # SCC must be retained in the native manifest but excluded from the
+        # unified head: it must never be silently remapped onto another class.
+        scc = [record for record in manifest.records if record.native_label == "SCC"]
+        assert len(scc) == 1
+        assert scc[0].unified_label_valid is False
+        assert scc[0].class_index == -1
+        assert scc[0].unified_label == ""
+
+        # Non-SCC records must remain usable in the unified head.
+        non_scc = [record for record in manifest.records if record.native_label != "SCC"]
+        assert len(non_scc) == 2
+        for record in non_scc:
+            assert record.unified_label_valid is True
+            assert record.class_index != -1
+            assert record.unified_label in ["MEL", "NV", "BCC", "AKIEC", "BKL", "DF", "VASC"]
+    def test_pad_5class_mapping(self, tmp_path):
+        """Verify PAD-UFES-20 loader maps correctly to the 5-class taxonomy."""
+        import cv2
+        import numpy as np
+        import pandas as pd
+        from data.loaders.pad_ufes20 import PADUFES20Loader
+
+        root = tmp_path / "pad_ufes20"
+        image_dir = root / "images"
+        image_dir.mkdir(parents=True)
+
+        # Test cases for all 5 classes, plus one excluded class (e.g., DF)
+        rows = [
+            {"img_id": "MEL.png", "diagnostic": "MEL", "patient_id": "P1"},
+            {"img_id": "NV.png", "diagnostic": "NV", "patient_id": "P2"},
+            {"img_id": "BCC.png", "diagnostic": "BCC", "patient_id": "P3"},
+            {"img_id": "AKIEC.png", "diagnostic": "AKIEC", "patient_id": "P4"},
+            {"img_id": "BKL.png", "diagnostic": "BKL", "patient_id": "P5"},
+            {"img_id": "DF.png", "diagnostic": "DF", "patient_id": "P6"},
+        ]
+        for index, row in enumerate(rows):
+            cv2.imwrite(
+                str(image_dir / row["img_id"]),
+                (np.random.default_rng(index).random((32, 32, 3)) * 255).astype(np.uint8),
+            )
+        pd.DataFrame(rows).to_csv(root / "metadata_pad_ufes20.csv", index=False)
+
+        loader = PADUFES20Loader(
+            root=root,
+            target_classes=["MEL", "NV", "BCC", "AKIEC", "BKL"]
+        )
+        manifest = loader.build_manifest()
+
+        # Validate that only the 5 classes are retained (DF should have class_index = -1)
+        for record in manifest.records:
+            if record.native_label == "DF":
+                assert record.class_index == -1
+            else:
+                assert record.class_index != -1
+                assert record.unified_label in ["MEL", "NV", "BCC", "AKIEC", "BKL"]
